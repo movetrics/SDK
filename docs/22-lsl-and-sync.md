@@ -1,6 +1,6 @@
 # 22 Recording next to EMG, cameras and a second FDT: LSL and sync helpers
 
-Two routes put FDT data on one time base with other devices. **LSL** (Lab Streaming Layer) needs no cable: LabRecorder records the FDT and any LSL device (EMG, EEG, eye tracking, PLUX OpenSignals, Noraxon's LSL bridge) into one XDF file, aligned to within the clock-mapping error below. **Sync pulses** need a cable to the FDT's SYNC IN or SYNC OUT and give sample-level alignment; they depend on the sync modes in development (the firmware team) and are simulated only so far.
+Two routes put FDT data on one time base with other devices. **LSL** (Lab Streaming Layer) needs no cable: LabRecorder records the FDT and any LSL device (EMG, EEG, eye tracking, PLUX OpenSignals, Noraxon's LSL bridge) into one XDF file, aligned to within the clock-mapping error below. **Sync pulses** need a cable to the FDT's SYNC IN or SYNC OUT and give sample-level alignment: the FDT stamps each edge on the clock that stamps the forces, so edge and forces stay lined up however late the data reach the computer. They depend on the sync modes in development (the firmware team): the host side runs against the simulator, and the edge timing has not yet been measured on an FDT.
 
 With NOKOV's XINGYING motion capture, `movetrics-fdt nokov-record` cuts an FDT file for every XINGYING take from XINGYING's own start and stop messages, mapped onto the FDT clock with the clock map below (chapter 24).
 
@@ -40,7 +40,7 @@ The full script is `examples/python/lsl_stream.py`; with `--simulate` it runs ag
 
 Source ids are fixed (`movetrics-fdt-plate1`, …) so LabRecorder reconnects after a restart. With more than one FDT on the network, give each bridge a label: `LslBridge(2000, device="B")` publishes `Movetrics FDT B plate 1`, … with source ids `movetrics-fdt-B-plate1`, …, and writes the label into each plate stream's description; the example takes `--device B`. The SDK does not read the FDT's serial number, so the label is yours to choose. Without one, two FDTs publish the same names and ids, and LabRecorder cannot tell them apart. `close()` takes the streams off the network.
 
-**Timing**: each sample's LSL stamp is the FDT stamp mapped onto LSL's clock by a line (offset and drift) fitted through the least-delayed frame of each second, so USB delivery jitter (up to 16 ms with the FT232R) does not enter the time base. Measured in the SDK tests (simulated arrival jitter 0 to 16 ms): stamps spaced at the FDT period within 0.2 ms after a 3 s warm-up; in the FDT repo's simulation (50 ppm drift, 60 s at 2,000 Hz) within 0.3 ms of the truth. What the mapping cannot remove is the constant part: the shortest USB delay and the FDT's filter and processing delay; `latency_s` subtracts a measured value. Gaps stay gaps (LSL carries a stamp per sample) and are announced on the marker stream. Not yet run with a real FDT and LabRecorder.
+**Timing**: each sample's LSL stamp is the FDT stamp mapped onto LSL's clock by a line (offset and drift) fitted through the least-delayed frame of each second, so USB delivery jitter (up to 16 ms with the FT232R) does not enter the time base. Measured in the SDK tests (simulated arrival jitter 0 to 16 ms): stamps spaced at the FDT period within 0.2 ms after a 3 s warm-up; in the FDT repo's simulation (50 ppm drift, 60 s at 2,000 Hz) within 0.3 ms of the truth. What the mapping cannot remove is the constant part of the delay, because it aligns by arrival times: mostly the frame latency (10.4 to 14.5 ms by stream rate, [05-measurement-stream.md](05-measurement-stream.md) section 4.8), plus the shortest USB delay and, while the low-pass is on, the filter's delay. `latency_s` subtracts a measured value; a trigger recorded on SYNC IN removes it too (section "What a sync edge corrects" below). Gaps stay gaps (LSL carries a stamp per sample) and are announced on the marker stream. Not yet run with a real FDT and LabRecorder.
 
 This replaces the earlier streamer of the FDT tool for SDK users: same clock method, the shared vocabulary instead of wire signs, and the 30 mm term in the CoP.
 
@@ -110,6 +110,17 @@ Noraxon publishes an LSL bridge for its myoRESEARCH (MR) software: [Noraxon-LSL]
 3. In LabRecorder, tick the Noraxon streams and `Movetrics FDT plate 1`, `plate 2` and `markers`, and record.
 
 Each device keeps its own clock on the LSL time base: the FDT's mapped stamps and Noraxon's sensor-clock stamps, aligned by LSL's clock synchronisation between computers. Noraxon-LSL's `Markers` streams carry numbers (MR switch channels), not text. This section follows Noraxon-LSL's code and README as published on 16 Nov 2026; it has not been run with MR or Noraxon hardware and is not an integration tested or endorsed by Noraxon.
+
+## What a sync edge corrects, and what it cannot
+
+A trigger lines two recordings up as far as it travels with the data. The FDT stamps each frame with the time its forces describe, and each SYNC IN edge with the time it arrived, on the same clock ([05-measurement-stream.md](05-measurement-stream.md), sections 4.8 and 13; from the code, not yet measured on an FDT). Every delay after that point applies to the edge and the forces alike, so lining up on the edge removes it: the frame latency, USB or Bluetooth delivery and the host's buffering. Two delays come before that point and stay in the forces:
+
+- **The low-pass filter.** It delays the forces against their stamps by an amount that depends on frequency: for the default 50 Hz second-order Butterworth, about 4.5 ms for slow changes and up to 5.4 ms around 30 to 40 Hz (computed). No edge can correct it. For millisecond timing, record with the filter off (`set_rate(rate, 0)`) and filter afterwards with a zero-lag filter.
+- **The plate's electronics.** A small fixed delay before the samples are taken, the same in every recording. A tap test measures it ([23-analog-outputs.md](23-analog-outputs.md), section 23.4).
+
+The LSL clock map aligns by arrival times, not by an edge, so it keeps the constant part of the delay (**Timing** above). A trigger recorded on SYNC IN comes out on the marker stream with its FDT time; with any device that records the same trigger, that constant drops out too.
+
+The analog outputs carry no edge today: SYNC OUT copies SYNC IN within microseconds, while the forces leave the outputs about 16 to 19 ms after they happened at Studio's settings ([23-analog-outputs.md](23-analog-outputs.md), section 23.4). A trigger therefore marks when an analog recording started but leaves its forces late. Chapter 23 says how to measure that delay, and describes the planned change that sends the trigger out with the analog forces so that it cancels.
 
 ## Sync helpers (`movetrics_fdt.sync`)
 

@@ -596,7 +596,9 @@ def analog_worksheet(firmware: str | None = None, plates: Iterable[int] = (1, 2)
         ],
         "limits": [
             "the outputs update at most 500 times per second per plate; sampling them faster adds nothing",
-            "they lag the force by about 12 ms (frame latency, docs/23), so forces sit about 12 ms behind the markers",
+            "they come out about 16 to 19 ms after the force at Studio's settings (frame latency plus the FDT's "
+            "low-pass, docs/23 section 23.4), so forces sit that far behind the markers unless you subtract a delay "
+            "measured on your setup",
             "moments travel as whole N*m, so the centre of pressure moves in steps of 1 N*m / Fz "
             "(1.25 mm at 800 N, 10 mm at 100 N)",
             "do not use the CoP outputs (1 cm steps, origin and sign not stated): XINGYING computes the centre of "

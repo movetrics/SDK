@@ -172,6 +172,8 @@ A frame waits until the last conversion that its kernel needs can have arrived. 
 
 At 500 frames per second (the default up to firmware 1.2.8.7; 1.2.8.8 and later default to 1,000) a frame therefore leaves the device about 12.4 ms after its grid time. The wait applies to every plate while the mode is on, including a plate whose pads are all on GET_FRAME. After START, the first frame of each plate is frame 1, which falls due one grid step plus the latency after the stream starts.
 
+The latency delays when a frame leaves the FDT, not what its stamp says: the stamp stays the frame's grid time. A host that times by stamps therefore does not see it. Whatever uses a frame when it arrives does: a live display, the analog outputs (Section 4.10) and a clock map fitted to arrival times ([22-lsl-and-sync.md](22-lsl-and-sync.md)).
+
 The pad-sample debug command 0x63 with parameter 0 turns queued samples off in RAM. Every pad is then polled with GET_FRAME, and the latency is 0. Parameter 1 turns them on again, which is the state after a reset. The command is a factory-test command and must not be sent (Table 3.5 of [04-host-commands.md](04-host-commands.md)). A plate stays stamped on the grid until the stream stops, even after its pads leave queued samples (Section 5.2).
 
 The grid pacing, the queued samples and the frame latency have not been run on hardware, and they are not yet measured on a device. Controller 1.2.7.0 and 1.2.8.0 and pad application 2.8.0.0 were merged with simulation tests only. The host tests run the shared queue and resampler code on a model of the bus, and they model the frame grid in the test's own code. The test script compiles none of the controller's pacing, timer and calculation code.
@@ -194,7 +196,7 @@ When the normal build calculates a frame, it also updates that plate's analog ou
 
 A code comment gives the reason: eight SPI writes cost about 0.1 ms, which at 1,000 frames per second and more would hold up the plate polling. The update writes nothing while ANALOG_ENABLE has the outputs off. The count restarts with each stream.
 
-The outputs are written when the frame is calculated, so with queued samples they lag the signal by the latency of Section 4.8. This compares with 4 to 5 ms in 1.2.6 (a design estimate, not measured here). See [23-analog-outputs.md](23-analog-outputs.md).
+The outputs are written when the frame is calculated, so with queued samples they lag the signal by the latency of Section 4.8. This compares with 4 to 5 ms in 1.2.6 (a design estimate, not measured here). A low-pass filter adds its own delay to the outputs, and no SYNC IN edge reaches them ([23-analog-outputs.md](23-analog-outputs.md), section 23.4).
 
 ## 5. Stamps
 

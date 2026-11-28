@@ -2,6 +2,14 @@
 
 All notable changes to the Movetrics SDK. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## Unreleased (2026-11-28): analog timing and sync, stated in full
+
+Documentation only; no change to the protocol or the clients.
+
+- **[Chapter 23.4](docs/23-analog-outputs.md)**: the delay of the analog outputs in its four parts (frame latency, output updates, low-pass filter, output stage): about 16 to 19 ms at Studio's 1,000 frames/s and 50 Hz, about 11 to 13 ms with the low-pass off (computed from the firmware code, not yet measured on an FDT). The earlier "about 12 ms" counted the frame latency at 500 frames/s only. Why a trigger on SYNC IN does not remove the delay today, how to measure it with a tap test, and two planned changes: outputs without the low-pass, and the SYNC IN level sent out with the analog forces, so that the delay cancels.
+- **[Chapter 22](docs/22-lsl-and-sync.md)**: what a sync edge corrects and what it cannot (a filter's delay, the plate's electronics); the LSL clock map keeps the frame latency as its constant part.
+- **[Chapter 5](docs/05-measurement-stream.md)**, sections 4.8 and 4.10: the frame latency delays when a frame leaves the FDT, not its stamp. Chapter 24, the NOKOV worksheet and the site's Time and sync and EMG and cameras pages carry the same numbers.
+
 ## Unreleased 0.3.3 (2026-11-22): Bluetooth bridge 1.4.1.1 and 1.4.1.2, version 0.3.3
 
 Version 0.3.3 holds this entry and the four entries of 16 November below.
