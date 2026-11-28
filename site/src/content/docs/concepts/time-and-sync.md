@@ -19,6 +19,8 @@ FDTs with sync ports have a SYNC IN and a SYNC OUT socket, on firmware with the 
 - **Mark every edge**: each edge on SYNC IN or SYNC OUT arrives as an `Event` with its time on the FDT clock, finer than one sample.
 - **Send a pulse train**: SYNC OUT sends a pulse every second (adjustable) for EMG or cameras to record.
 
+**What a trigger corrects.** The FDT stamps the forces and the SYNC IN edges on one clock, so an edge stays lined up with the forces however late the data reach your computer: the FDT's processing and the USB or Bluetooth delivery drop out. A low-pass filter does not drop out, because it delays the forces against their own stamps (about 4.5 ms at the 50 Hz default, computed). When milliseconds matter, record with the filter off and filter afterwards. The analog outputs do not carry the trigger yet, so they come out late against it (about 16 to 19 ms at Studio's settings, computed); [Analog outputs](../../reference/23-analog-outputs/) says how to measure that and what is planned.
+
 `movetrics_fdt.sync.align()` takes the edge times on both clocks and returns offset, drift and how well they matched. Missed edges on either side are reported, not smeared into the result. `merge()` puts two FDTs into one four-plate recording: FDT A sends pulses, FDT B records them.
 
 For Lab Streaming Layer (LabRecorder, EMG, eye trackers), see [EMG and cameras](../../start/emg-and-cameras/). Full detail: [LSL and sync](../../reference/22-lsl-and-sync/).

@@ -28,7 +28,7 @@ With NOKOV's XINGYING motion capture, `movetrics-fdt nokov-record` writes an FDT
 
 ## With a cable: sync pulses
 
-For sample-level alignment the FDT can send a pulse train on SYNC OUT to your EMG system's trigger input, or start when a pulse arrives on SYNC IN. Every edge is reported with its exact FDT time, and `movetrics_fdt.sync.align()` gives offset, drift and residual from the two lists of edge times.
+For sample-level alignment the FDT can send a pulse train on SYNC OUT to your EMG system's trigger input, or start when a pulse arrives on SYNC IN. Every edge is reported with its exact FDT time, and `movetrics_fdt.sync.align()` gives offset, drift and residual from the two lists of edge times. Because edges and forces share the FDT's clock, the delay between the FDT and your computer drops out. Record with the FDT's low-pass off when milliseconds matter (`set_rate(rate, 0)`): a filter's delay stays in the forces.
 
 This uses the FDT's sync modes, which need firmware with the sync jack. The host side and a simulator are ready; the timing has not yet been measured on real FDTs. Ask us before you plan a study on it.
 
@@ -41,7 +41,7 @@ from movetrics_fdt.analog import to_vocabulary
 plate, name, value = to_vocabulary("A1", 0.205)     # (1, "fz", 164.0)
 ```
 
-Three things to know before you use them in a study: they update at most 500 times per second and lag the force by about 12 ms, so they are not a time reference (use the pulses or LSL for that); the centre of pressure comes in 1 cm steps, so compute it from the forces and moments instead; and A3, A5, A11, A13 (Fy, Mx) have the opposite sign to Studio and our files. Two more for every session: zero differs from unit to unit by up to tens of mV, so record a few seconds with the plates empty and subtract each channel's mean; and keep the plates empty when Movetrics Studio starts a test, because it restarts the FDT, which takes its zero then. The moment outputs need firmware 1.2.8.21 or later (before that they read 100 times too large), and on an F1-3D S plate Mz is computed from Fx, not measured. [Full scale table and limits](../../reference/23-analog-outputs/).
+Three things to know before you use them in a study: they update at most 500 times per second and come out about 16 to 19 ms after the force at Studio's settings (11 to 13 ms with the FDT's low-pass off; computed), and a trigger on SYNC IN does not reach them yet, so measure that delay once with a tap test and subtract it, or use the digital route for timing; the centre of pressure comes in 1 cm steps, so compute it from the forces and moments instead; and A3, A5, A11, A13 (Fy, Mx) have the opposite sign to Studio and our files. Two more for every session: zero differs from unit to unit by up to tens of mV, so record a few seconds with the plates empty and subtract each channel's mean; and keep the plates empty when Movetrics Studio starts a test, because it restarts the FDT, which takes its zero then. The moment outputs need firmware 1.2.8.21 or later (before that they read 100 times too large), and on an F1-3D S plate Mz is computed from Fx, not measured. Planned: analog outputs without the FDT's low-pass, and the SYNC IN trigger sent out with the analog forces, so that it reaches your system exactly as late as they do and the delay cancels. [Full scale table, timing and limits](../../reference/23-analog-outputs/).
 
 ## Two FDTs as one four-plate system
 
