@@ -109,6 +109,37 @@ describe('FdtClient requests', () => {
     }
   });
 
+  test('getStatus stops at five records, so a sixth status record does not keep it collecting', async () => {
+    const transport = new FakeTransport();
+    // A general record and four platform records (addresses 1 to 4), then a sixth record that must be ignored.
+    const platform = (address: number): Uint8Array => {
+      const record = Uint8Array.from(STATUS_PLATFORM_2);
+      record[2] = address;
+      const crc = crc16CcittFalse(record.subarray(2, record.length - 4));
+      record[record.length - 4] = crc & 0xff;
+      record[record.length - 3] = crc >> 8;
+      return record;
+    };
+    transport.respond = () => {
+      for (let i = 1; i <= 5; i += 1) setTimeout(() => transport.push(platform(Math.min(i, 4))), 5 * i);
+      return [ONE_STATUS];
+    };
+    const client = clientFor(transport, { timeouts: { reply: 60, status: 2000, statusQuiet: 1000, settle: 20 } });
+    try {
+      const started = Date.now();
+      const status = await client.getStatus();
+      assert.equal(status.lengthClass, '86x5');
+      assert.deepEqual(
+        status.platforms.map((record) => record.platformAddress),
+        [1, 2, 3, 4],
+      );
+      // Finished at the fifth record, long before the 1 s quiet window could end it.
+      assert.ok(Date.now() - started < 500);
+    } finally {
+      await client.close();
+    }
+  });
+
   test('getStatus with no reply rejects with a timeout for 0x22', async () => {
     const transport = new FakeTransport();
     const client = clientFor(transport);

@@ -142,6 +142,7 @@ The rules a client can rely on:
 - A config query (0x1A) also waits for a missing plate within 8 s of start-up before it replies. A client that sends 0x1A or START soon after the controller starts must allow for that wait in its reply timeout ([04-host-commands.md](04-host-commands.md), section 3.8).
 - KEEP_ALIVE sends no reply. A host cannot tell from a reply that the controller received it.
 - A reply goes to the port of the last accepted command, and waits up to 50 ms for transmit room (sections 2.3 and 2.8 of [02-transports.md](02-transports.md)).
+- GET_STATUS has no end marker, so a client decides when the reply is over. From SDK 0.3.4 the Python and TypeScript clients stop at the first of: five records (the most a reply holds), a quiet gap with no further status record (other replies arriving meanwhile do not extend it), or an overall time limit for the whole read (Python counts it from the first record, TypeScript from the request). A host that writes its own client should bound the wait the same way, so a stream of unrelated replies cannot keep it collecting.
 
 ## 3.7 The stream frame
 

@@ -2,6 +2,13 @@
 
 All notable changes to the Movetrics SDK. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## 0.3.4 (2026-11-29): the Cloud token stays on https, and status reads are bounded
+
+- **Cloud token**: Python `CloudClient` and MATLAB `movetrics.Cloud` require an https base URL (plain http only for a local test server on `localhost`, `127.0.0.1` or `[::1]`). Python `CloudClient` refuses a redirect to another scheme, host or port instead of following it, so the bearer token is never sent outside the base URL's origin ([chapter 18](docs/18-export-formats.md), section 6). The MATLAB example keeps `MOVETRICS_TOKEN` in the environment, never in `startup.m`.
+- **Status reads**: `get_status()` and `getStatus()` stop at five records, the most a reply holds; only status records extend the quiet window, and an overall time limit caps the whole read. The Python reply buffer is bounded. [Chapter 3](docs/03-host-link-framing.md), section 3.6, says how a client ends a GET_STATUS reply.
+- **API page**: the Cloud API reference loads its viewer script (Scalar 1.74.0) with Subresource Integrity, so the browser refuses it if the CDN serves different bytes.
+- Tested: Python Cloud and client tests, a TypeScript test that a reply ends at the fifth record, MATLAB checks of the https rule (no network needed). Not yet run against an FDT.
+
 ## Unreleased (2026-11-28): analog timing and sync, stated in full
 
 Documentation only; no change to the protocol or the clients.

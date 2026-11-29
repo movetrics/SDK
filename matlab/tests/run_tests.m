@@ -198,6 +198,17 @@ assert(numel(data.plate) == 3);
 passed = passed + 2;
 clear fdt
 
+% The Cloud client sends its token only over https; plain http only to a local stand-in server. No network needed.
+threw = false;
+try, movetrics.Cloud('mvt_test', 'http://beta.movetrics.com/api/v1'); catch, threw = true; end
+assert(threw);
+threw = false;
+try, movetrics.Cloud('mvt_test', 'http://localhost.example.com/api/v1'); catch, threw = true; end
+assert(threw);
+movetrics.Cloud('mvt_test', 'http://127.0.0.1:8765');
+movetrics.Cloud('mvt_test', 'HTTPS://beta.movetrics.com/api/v1');
+passed = passed + 4;
+
 % Cloud API against the stand-in server, when it runs.
 base = getenv('MOVETRICS_TEST_BASE');
 if ~isempty(base)

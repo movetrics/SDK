@@ -91,6 +91,8 @@ Two columns, `Field,Value`. Fields seen (measured): Exam ID, Examinator, Exam Ty
 
 Base URL `https://beta.movetrics.com/api/v1` (beta). Authentication: an access token from Account > Access tokens, sent as `Authorization: Bearer mvt_…`; Excel's From Web uses Basic sign-in with any user name and the token as password. A token reads one workspace, read only, with its owner's current role; removing the member ends it. Athletes appear as codes unless the token was created with names on (code).
 
+The SDK's Cloud clients protect the token (from SDK 0.3.4): Python `CloudClient` and MATLAB `movetrics.Cloud` refuse a base URL that is not https, except `http://localhost`, `127.0.0.1` or `[::1]` for a local mock server, and Python `CloudClient` refuses a redirect to another scheme, host or port instead of following it, so the bearer token is never sent outside the base URL's origin. Keep the token in the environment (`MOVETRICS_TOKEN`), not in a script or a startup file.
+
 | Endpoint | Returns |
 |---|---|
 | `GET /me` | workspace, role, whether names are shown, token expiry |
