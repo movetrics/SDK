@@ -10,7 +10,10 @@ LSL (docs/22).
 
 The manual's examples are not consistent (the stop example names another take than the start example, the field
 tables differ from the examples, and one example has a bare '&'), so parsing is safe but lenient: document type and
-entity declarations are refused, a message that needed repair is marked lenient, and the raw bytes are kept.
+entity declarations are refused, a message that needed repair is marked lenient, and the raw bytes are kept. The 4.5
+and 4.6 manuals also write the path field as `<Database Path VALUE=...>` (two words, not well-formed XML) where 4.7
+writes `<DatabasePath VALUE=...>`, and 4.6 has a stray `< Delay`; both are repaired, so a take is cut whichever
+spelling XINGYING sends. Which one each version sends has not been seen on a XINGYING system.
 
 analog_worksheet() gives what to enter in XINGYING to read the FDT's analog outputs through an NI DAQ as an analog
 force plate: the values that follow from our analog contract, the points XINGYING's manual does not settle, and the
@@ -48,6 +51,10 @@ ALIGNMENT = ("take-level: the arrival of XINGYING's UDP trigger, mapped onto the
 _DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>'
 _XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>", re.S)
 _BARE_AMPERSAND = re.compile(r"&(?!(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);)")
+_SPACE_AFTER_LT = re.compile(r"<\s+(?=[A-Za-z_/])")  # "< Delay VALUE=..." in the 4.6 Remote Control example
+# "<Database Path VALUE=...": a field name split in two words (4.5 and 4.6 manuals); joined to "DatabasePath" as in 4.7
+_SPLIT_FIELD_NAME = re.compile(r"<([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)(?=\s+VALUE\s*=)")
+PATH_ELEMENTS = ("DatabasePath", "Database Path")  # the 4.7 manual's spelling, then the 4.5 and 4.6 manuals' spelling
 _KINDS = {"CaptureStart": "start", "CaptureStop": "stop"}
 _WINDOWS_RESERVED = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
                                *(f"LPT{i}" for i in range(1, 10))})
@@ -107,15 +114,9 @@ def parse_capture_message(data: bytes) -> CaptureMessage:
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError:
-        repaired = _BARE_AMPERSAND.sub("&amp;", text)
-        if repaired == text:
-            raise NokovMessageError("not well-formed XML") from None
-        try:
-            root = ElementTree.fromstring(repaired)
-        except ElementTree.ParseError:
-            raise NokovMessageError("not well-formed XML, even with bare '&' escaped") from None
+        root, repairs = _parse_repaired(text)
         lenient = True
-        warnings.append("bare '&' escaped to parse")
+        warnings.extend(repairs)
     if root.tag not in _KINDS:
         raise NokovMessageError(f"root element {root.tag!r} is neither CaptureStart nor CaptureStop")
     fields: dict[str, str] = {}
@@ -138,15 +139,19 @@ def parse_capture_message(data: bytes) -> CaptureMessage:
 
 def capture_start_message(name: str, database_path: str, *, session_name: str = "", notes: str = "",
                           delay: str = "", description: str = "", timecode: str = "00:00:00:00",
-                          packet_id: int = 0) -> bytes:
+                          packet_id: int = 0, path_element: str = "DatabasePath") -> bytes:
     """Remote Control: ask XINGYING to start recording take `name` in `database_path`.
 
     Field order and declaration as in the manual's example. With rigid-body or body templates loaded, database_path
-    must be XINGYING's current working directory, or the take cannot be opened in XINGYING's Edit mode (manual)."""
+    must be XINGYING's current working directory, or the take cannot be opened in XINGYING's Edit mode (manual).
+    path_element "Database Path" writes the path as the 4.5 and 4.6 manuals show it (not well-formed XML); use it
+    only if XINGYING ignores the path written the 4.7 way, the default."""
     _check_value("name", name, required=True)
     _check_value("database_path", database_path, required=True)
+    if path_element not in PATH_ELEMENTS:
+        raise ValueError(f"path_element must be one of {PATH_ELEMENTS}")
     return _message("CaptureStart", [("Name", name), ("SessionName", session_name), ("Notes", notes),
-                                     ("Delay", delay), ("Description", description), ("DatabasePath", database_path),
+                                     ("Delay", delay), ("Description", description), (path_element, database_path),
                                      ("TimeCode", timecode), ("PacketID", str(int(packet_id)))])
 
 
@@ -159,6 +164,28 @@ def capture_stop_message(name: str, *, notes: str = "", assets: str = "", timeco
     if packet_id is not None:
         fields.append(("PacketID", str(int(packet_id))))
     return _message("CaptureStop", fields)
+
+
+def _parse_repaired(text: str) -> tuple[ElementTree.Element, list[str]]:
+    """Parse a message that is not well-formed, after the repairs the manual's own examples need, and say which."""
+    repairs: list[str] = []
+    repaired = _SPACE_AFTER_LT.sub("<", text)
+    if repaired != text:
+        repairs.append("space after '<' removed to parse")
+    joined = [f"{a} {b}" for a, b in _SPLIT_FIELD_NAME.findall(repaired)]
+    if joined:
+        repaired = _SPLIT_FIELD_NAME.sub(r"<\1\2", repaired)
+        repairs.extend(f"field '{words}' read as {words.replace(' ', '')}" for words in joined)
+    escaped = _BARE_AMPERSAND.sub("&amp;", repaired)
+    if escaped != repaired:
+        repaired = escaped
+        repairs.append("bare '&' escaped to parse")
+    if not repairs:
+        raise NokovMessageError("not well-formed XML")
+    try:
+        return ElementTree.fromstring(repaired), repairs
+    except ElementTree.ParseError:
+        raise NokovMessageError("not well-formed XML, even after repair (" + "; ".join(repairs) + ")") from None
 
 
 def _check_value(label: str, value: str, *, required: bool = False) -> None:

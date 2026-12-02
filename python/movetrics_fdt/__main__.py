@@ -59,6 +59,9 @@ def _parser() -> argparse.ArgumentParser:
     control.add_argument("--name", required=True, help="take name")
     control.add_argument("--database-path", help="for start: XINGYING's working directory for the take (required)")
     control.add_argument("--notes", default="")
+    control.add_argument("--spaced-path", action="store_true",
+                         help='for start: write the path as "<Database Path" like the XINGYING 4.5/4.6 manual, '
+                              'if XINGYING ignores the default "<DatabasePath"')
     record = commands.add_parser("nokov-record", help="record FDT takes cut by NOKOV XINGYING's Remote Trigger")
     where = record.add_mutually_exclusive_group(required=True)
     where.add_argument("--serial", metavar="PORT", help="the FDT's serial port (COM3, /dev/tty.usbserial-...)")
@@ -183,7 +186,9 @@ def _nokov(args: argparse.Namespace) -> int:
                 if not args.database_path:
                     print("error: start needs --database-path (XINGYING's working directory)", file=sys.stderr)
                     return 2
-                message = nokov.capture_start_message(args.name, args.database_path, notes=args.notes)
+                message = nokov.capture_start_message(
+                    args.name, args.database_path, notes=args.notes,
+                    path_element="Database Path" if args.spaced_path else "DatabasePath")
             else:
                 message = nokov.capture_stop_message(args.name, notes=args.notes)
         except ValueError as error:

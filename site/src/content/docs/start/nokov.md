@@ -3,7 +3,7 @@ title: Work with NOKOV XINGYING
 description: An FDT file for every XINGYING take, XINGYING started from your program, the FDT's analog outputs as a XINGYING force plate, and XINGYING's stream in Python.
 ---
 
-Three ways to use the FDT next to NOKOV's XINGYING motion capture software, and one to read XINGYING's own stream in Python. Written from XINGYING's manual (4.7, English and Chinese) and run with the SDK's simulator; **none has run with XINGYING yet**. [Full details, status and limits](../../reference/24-nokov/).
+Three ways to use the FDT next to NOKOV's XINGYING motion capture software, and one to read XINGYING's own stream in Python. Written from XINGYING's manual (4.7 in English and Chinese, checked against 4.6) and run with the SDK's simulator; **none has run with XINGYING yet**. [Full details, status and limits](../../reference/24-nokov/).
 
 ## An FDT file for every take
 

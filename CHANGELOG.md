@@ -4,8 +4,17 @@ All notable changes to the Movetrics SDK. Each entry says how it was checked: **
 
 ## 0.4.0 (2026-12-02): the plates inside a camera system's C3D
 
+Version 0.4.0 holds this entry and the XINGYING 4.6 entry below.
+
 - **`movetrics-fdt merge-c3d camera.c3d fdt.c3d`** and `movetrics_fdt.mocap.merge_c3d()` write one C3D from a camera system's file of a take (NOKOV XINGYING, Vicon, Qualisys, OptiTrack and others) and the FDT recording of the same take: the camera's markers, analog channels and force plates untouched, each FDT plate added as a TYPE-2 force platform in the camera's lab frame, the way camera systems write their own (of 31 TYPE-2 plates in 12 files from other makers' systems, all have the plate's z axis down, and 23 of the 24 that carry load give an upward force). Plates are placed from four corner markers found by shape, or from a setup saved from an earlier take; rod taps show which way round each plate lies. The clocks are lined up by SYNC IN edges, rod taps, XINGYING's trigger as `nokov-record` recorded it, or an offset given by hand, and the FDT signal is resampled onto the file's analog clock (a whole number of samples per camera frame). The report (`.merge.json`, and a `MOVETRICS_MERGE` parameter group in the file) gives the verdict (`PASS`, `PASS_WITH_WARNINGS`, `REJECTED`), the time method with its residual and 95 % statistical uncertainty, the centre of pressure against the rod tip, a test of the horizontal force signs from slanted pushes, and what was not measured. After writing, the file is read back with ezc3d and compared. [Chapter 25](docs/25-motion-capture.md), the site page "Plates in your camera's C3D".
 - Tested: synthetic takes (plate turns, camera rates of 100 to 250 Hz, two plates, 80 ppm drift, SYNC IN edges, setups, metre and cropped files, more than 255 analog channels, holes, reversed horizontal forces, refusals, the command line), where the offset comes back within about 0.2 ms (simulated); 23 real C3D files from other makers' systems, which keep their markers, analog channels and plates (read back with ezc3d; the `c3d` package reads our channels the same). Not yet run with a real FDT next to a camera system, and not yet opened in Visual3D or OpenSim.
+
+## Unreleased (2026-12-02): XINGYING 4.6's capture messages are read too
+
+- **Take sync with XINGYING 4.6**: the 4.5 and 4.6 manuals write the path field of the Remote Trigger and Remote Control messages as `<Database Path VALUE=…>` (two words, not well-formed XML), and one 4.6 example has `< Delay`; the 4.7 manual writes `DatabasePath`. `parse_capture_message()` now repairs both, so `nokov-record` cuts a take whichever spelling XINGYING sends. Before, such a message was refused and no take was cut. The field is always called `DatabasePath`, and each repair is listed in the message's warnings.
+- **Remote Control**: `nokov-control start --spaced-path` (Python: `capture_start_message(..., path_element="Database Path")`) sends the path the 4.6 way, for a XINGYING that ignores `DatabasePath`. The default is unchanged.
+- **[Chapter 24](docs/24-nokov.md)**: checked against the 4.6 manual; names its Enable AD option; the on-site check list starts with the manual's four-corner marker check.
+- Tested: the 4.6 manual's three differing examples byte for byte (same fields as the 4.7 examples), and a take cut from the 4.6 trigger pair in a unit test. Not yet run with XINGYING.
 
 ## 0.3.4 (2026-11-29): the Cloud token stays on https, and status reads are bounded
 
