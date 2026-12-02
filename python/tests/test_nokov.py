@@ -40,6 +40,21 @@ CONTROL_STOP = (b'<?xml version="1.0" encoding="utf-8"?><CaptureStop><Name VALUE
                 b'<TimeCode VALUE="00:00:00:00" /><HostName VALUE="optional host name" />'
                 b'<ProcessID VALUE="optional process id" /></CaptureStop>')
 
+# The same examples in the XingYing 4.6 manual (English), as the page shows them, line breaks kept: the path field is
+# "<Database Path" (two words, as in 4.5) and the Remote Control start has "< Delay". Neither is well-formed XML.
+TRIGGER_START_46 = (b'<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<CaptureStart>\n'
+                    b'<Name VALUE="RemoteTriggerTest_take0116" />\n<Database Path VALUE="F:\\20230712\\test1" />\n'
+                    b'<Notes VALUE="This is Beijing NOKOV Science & Technology Co., Ltd Motion Capture Start Msg" />\n'
+                    b'<Description VALUE="NULL" />\n<Delay VALUE="33" />\n<PacketID VALUE="10028" />\n</CaptureStart>\n')
+TRIGGER_STOP_46 = (b'<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<CaptureStop RESULT="SUCCESS">\n'
+                   b'<Name VALUE="RemoteTriggerTest_take0114" />\n<Database Path VALUE="F:\\20230712\\test1" />\n'
+                   b'<Notes VALUE="This is Beijing NOKOV Science & Technology Co., Ltd Motion Capture Stop Msg" />\n'
+                   b'<Description VALUE="NULL" />\n<Delay VALUE="33" />\n<PacketID VALUE="10025" />\n</CaptureStop>\n')
+CONTROL_START_46 = (b'<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<CaptureStart>\n<Name VALUE="Remotetake01"/>\n'
+                    b'<SessionName VALUE="SessionName" />\n<Notes VALUE="Take notes if any"/>\n< Delay VALUE="Reserved" />\n'
+                    b'<Description VALUE="" />\n<Database Path VALUE="F:/shared/"/>\n<TimeCode VALUE="00:00:00:00"/>\n'
+                    b'<PacketID VALUE="0"/>\n</CaptureStart>\n')
+
 
 def start(name="take01", packet="1"):
     return parse_capture_message(f'<CaptureStart><Name VALUE="{name}"/><PacketID VALUE="{packet}"/></CaptureStart>'.encode())
@@ -84,6 +99,39 @@ class MessageTests(unittest.TestCase):
                                                 "TimeCode", "PacketID"])
         stopped = parse_capture_message(CONTROL_STOP)
         self.assertEqual((stopped.kind, stopped.fields["Assets"], stopped.result), ("stop", "skel1, skel2, sword", None))
+
+    def test_the_46_manuals_examples_give_the_same_fields_as_47(self):
+        for spaced, joined in ((TRIGGER_START_46, TRIGGER_START), (TRIGGER_STOP_46, TRIGGER_STOP),
+                               (CONTROL_START_46, CONTROL_START)):
+            with self.subTest(name=parse_capture_message(joined).name):
+                message, reference = parse_capture_message(spaced), parse_capture_message(joined)
+                self.assertEqual((message.kind, message.name, message.result, message.fields),
+                                 (reference.kind, reference.name, reference.result, reference.fields))
+                self.assertTrue(message.lenient)
+                self.assertIn("field 'Database Path' read as DatabasePath", message.warnings)
+                self.assertEqual(message.raw, spaced)
+        self.assertIn("space after '<' removed to parse", parse_capture_message(CONTROL_START_46).warnings)
+        self.assertIn("bare '&' escaped to parse", parse_capture_message(TRIGGER_START_46).warnings)
+
+    def test_a_46_trigger_pair_cuts_a_take(self):
+        # The manual's stop names another take (0114) than its start (0116): the take is cut, with a note.
+        cutter = TakeCutter()
+        stream(cutter, 0.001, 5.0)
+        cutter.trigger(parse_capture_message(TRIGGER_START_46), 5.0026)
+        stream(cutter, 5.0, 7.0)
+        cutter.trigger(parse_capture_message(TRIGGER_STOP_46), 7.0026)
+        takes = stream(cutter, 7.0, 7.1)
+        self.assertEqual([take.name for take in takes], ["RemoteTriggerTest_take0116"])
+        for count in takes[0].summary()["samples_per_plate"].values():
+            self.assertLessEqual(abs(count - 2000), 2)
+
+    def test_the_repairs_touch_only_what_they_name(self):
+        # Two words before VALUE are joined; an element with a real attribute (RESULT) is not.
+        message = parse_capture_message(b'<CaptureStop RESULT="SUCCESS"><Name VALUE="a & b"/>'
+                                        b'<Host Name VALUE="pc1"/></CaptureStop>')
+        self.assertEqual((message.name, message.result, message.fields["HostName"]), ("a & b", "SUCCESS", "pc1"))
+        with self.assertRaisesRegex(NokovMessageError, "not well-formed"):  # three words are not joined
+            parse_capture_message(b'<CaptureStart><Name VALUE="x"/><Data base Path VALUE="y"/></CaptureStart>')
 
     def test_what_a_network_adds_is_tolerated(self):
         escaped = TRIGGER_START.replace(b"Science & Technology", b"Science &amp; Technology")
@@ -131,6 +179,11 @@ class MessageTests(unittest.TestCase):
         stopped = parse_capture_message(capture_stop_message("跳跃01", packet_id=8))
         self.assertEqual((stopped.kind, stopped.name, list(stopped.fields)[:6]),
                          ("stop", "跳跃01", ["Name", "Notes", "Assets", "TimeCode", "HostName", "ProcessID"]))
+        spaced = capture_start_message("x", "D:/data", path_element="Database Path")
+        self.assertIn(b'<Database Path VALUE="D:/data"/>', spaced)
+        self.assertEqual(parse_capture_message(spaced).fields["DatabasePath"], "D:/data")
+        with self.assertRaises(ValueError):
+            capture_start_message("x", "D:/data", path_element="Path")
         self.assertNotIn(b"&", capture_stop_message("x"))  # defaults carry no '&' (XINGYING's handling of &amp; is unknown)
         for call in (lambda: capture_start_message("", "D:/"), lambda: capture_start_message("x", " "),
                      lambda: capture_stop_message("bad\nname"), lambda: capture_start_message("x", "D:/", notes="\x07")):

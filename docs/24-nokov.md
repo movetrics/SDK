@@ -1,6 +1,6 @@
 # 24 Work with NOKOV XINGYING
 
-XINGYING is the motion capture software of NOKOV (Windows). This chapter gives the ways to use the FDT next to it and what each has been checked against. Sources: the XINGYING 4.7 manual in English and Chinese (https://xingying-docs.nokov.com/xingying/XingYing4.7-EN/, chapters Plugins & SDKs and Third-party adaptation) and NOKOV's public GitHub (https://github.com/NOKOV-MOCAP). No XINGYING system was available while this was written: **nothing in this chapter has run with XINGYING yet.** Python: `movetrics_fdt.nokov`.
+XINGYING is the motion capture software of NOKOV (Windows). This chapter gives the ways to use the FDT next to it and what each has been checked against. Sources: the XINGYING 4.7 manual in English and Chinese (https://xingying-docs.nokov.com/xingying/XingYing4.7-EN/, chapters Plugins & SDKs and Third-party adaptation), checked against the 4.6 manual in English (https://xingying-docs.nokov.com/xingying/XingYing4.6-EN/), which describes the same integration points and NOKOV's public GitHub (https://github.com/NOKOV-MOCAP). No XINGYING system was available while this was written: **nothing in this chapter has run with XINGYING yet.** Python: `movetrics_fdt.nokov`.
 
 ## 24.1 Which route
 
@@ -32,7 +32,7 @@ A name that exists already gets `-2`, `-3`, and so on: nothing is overwritten. T
 
 **Where the cut is.** The trigger's arrival is mapped onto the FDT clock with the clock map of chapter 22, so a take holds the FDT samples from the start time to the stop time in FDT time. A 2 s buffer (`--preroll`) keeps the samples that a trigger arriving a little late still needs. In the first 3 s the clock map is still warming up and the take's notes say so: start the recorder a few seconds before the first take.
 
-**Unusual input.** One broadcast received twice (once per network card) counts once. A stop without a start is logged and ignored. A new start before a stop closes the open take there. A stop naming another take is accepted with a note (the manual's own example pair does this). A stop whose `RESULT` is not `SUCCESS`, and a message that had to be repaired to parse (the manual's example contains a bare `&`), are noted. Without a stop the take closes after `--max-take` seconds (600). XINGYING's `DatabasePath` is recorded, never used as a path.
+**Unusual input.** One broadcast received twice (once per network card) counts once. A stop without a start is logged and ignored. A new start before a stop closes the open take there. A stop naming another take is accepted with a note (the manual's own example pair does this). A stop whose `RESULT` is not `SUCCESS`, and a message that had to be repaired to parse, are noted. The manuals' own examples need repair: the trigger examples contain a bare `&`; the 4.5 and 4.6 manuals write the path field as `<Database Path VALUE=…>`, two words where 4.7 writes `DatabasePath`; and one 4.6 example has `< Delay`. Both spellings are read, and the field is always called `DatabasePath`. Which one XINGYING 4.6 really sends has not been seen yet. Without a stop the take closes after `--max-take` seconds (600). XINGYING's `DatabasePath` is recorded, never used as a path.
 
 With `--lsl` the FDT is also published on LSL (chapter 22) and each trigger becomes a marker, `NOKOV CaptureStart <take>`. To see what XINGYING sends, run `movetrics-fdt nokov-listen`. On Windows, allow Python through the firewall for the network XINGYING is on.
 
@@ -40,7 +40,7 @@ In Python, `TakeCutter` cuts takes from any stream of samples, `TriggerListener`
 
 **For Movetrics Cloud**, upload the C3D takes: with the simulator they imported with one question, which way is up (16 November 2026). CSV takes are read too, but the Cloud then asks for the force unit, because the units are in the `.csv.json` beside the file.
 
-Status: the unit tests read the manual's four example messages byte for byte, UTF-8 and GBK take names, repeated, stray and hostile datagrams. End to end over local UDP with the simulator at 1,000 frames per second per plate, a take of 2.16 s held 2,162 samples per plate (simulated). Not yet run with XINGYING.
+Status: the unit tests read the 4.7 manual's four example messages and the 4.6 manual's three that differ, byte for byte, UTF-8 and GBK take names, repeated, stray and hostile datagrams. End to end over local UDP with the simulator at 1,000 frames per second per plate, a take of 2.16 s held 2,162 samples per plate (simulated). Not yet run with XINGYING.
 
 ## 24.3 Remote Control: start and stop XINGYING
 
@@ -51,9 +51,9 @@ movetrics-fdt nokov-control start --host 192.168.1.20 --name jump01 --database-p
 movetrics-fdt nokov-control stop --host 192.168.1.20 --name jump01
 ```
 
-`--host` can be a broadcast address. With rigid-body or body templates loaded, `--database-path` must be XINGYING's current working directory, or the take cannot be opened in XINGYING's edit mode (the manual). In Python: `capture_start_message()`, `capture_stop_message()` and `send_capture_message()`.
+`--host` can be a broadcast address. The path goes out as `DatabasePath`, as in the 4.7 manual; if XINGYING ignores it, add `--spaced-path` to send `<Database Path` as the 4.5 and 4.6 manuals show it (Python: `path_element="Database Path"`). With rigid-body or body templates loaded, `--database-path` must be XINGYING's current working directory, or the take cannot be opened in XINGYING's edit mode (the manual). In Python: `capture_start_message()`, `capture_stop_message()` and `send_capture_message()`.
 
-Status: the messages follow the manual's examples, field order and declaration, and read back through `parse_capture_message()`. Not yet sent to XINGYING.
+Status: the messages follow the manual's examples, field order and declaration, and read back through `parse_capture_message()`. Which path spelling XINGYING 4.6 accepts is not known. Not yet sent to XINGYING.
 
 ## 24.4 The FDT's analog outputs as a force plate in XINGYING
 
@@ -72,7 +72,7 @@ XINGYING reads analog force plates through an NI USB-6218 or USB-6225 that the m
 
 Leave A7, A8, A15 and A16 (centre of pressure, 1 cm steps) unconnected: XINGYING computes the centre of pressure from forces and moments.
 
-**In XINGYING** (following its Bertec analog recipe): third-party devices, Channel Configuration: the six channels per plate in the order above, range ±10 V. Then Force Platform Parameter Settings, `+`: a six-channel analog plate type, size 350 mm (x) by 600 mm (y), its position and direction in your lab, and the calibration matrix below; then tick the analog connection option.
+**In XINGYING** (following its Bertec analog recipe): third-party devices, Channel Configuration: the six channels per plate in the order above, range ±10 V. Then Force Platform Parameter Settings, `+`: a six-channel analog plate type, size 350 mm (x) by 600 mm (y), its position and direction in your lab, and the calibration matrix below; then tick the analog option (**Enable AD** on the 4.6 manual's Bertec page, Analog Connection on its AMTI page). XINGYING refuses Enable AD while the number of analog channels does not match the plates.
 
 **Calibration matrix, candidate A** (rows Fx Fy Fz Mx My Mz; columns channels 1 to 6; N per V and N·m per V). The moments are moved from the FDT's reference 30 mm below the plate's top to the centre of the top surface, Mx − 0.03·Fy and My + 0.03·Fx, as the SDK's C3D files do (chapter 21):
 
@@ -92,10 +92,11 @@ Candidate B is the plain diagonal (200, 200, 800, 72, 72, 72) with the plate ori
 **Check on site before use:**
 
 1. Set Force Units to newtons (Force Plate Data window). Zero with the plates empty, with XINGYING's Zeroing Option or by subtracting each channel's empty mean: the FDT's analog zero differs per unit by up to tens of mV, and 58 mV is 46 N of Fz. The manual gives two different defaults for zeroing, so check which one is set.
-2. A known weight at the plate centre: Fz reads the weight (within the 1.8 % gain tolerance), Fx and Fy near 0, the centre of pressure at the plate centre.
-3. Move the weight 100 mm along the long side, then 100 mm along the short side: the centre of pressure moves 100 mm the same way in XINGYING. The wrong way means the plate is rotated in XINGYING or a moment row has the wrong sign; 1,000 times too little or too much means the moment unit is wrong.
-4. Push horizontally along XINGYING's +x and +y: Fx and Fy take the sign XINGYING shows for that direction.
-5. Later, record the same take digitally with `nokov-record` and compare it with XINGYING's force export.
+2. Stick a marker on each of the plate's four corners (the 4.6 manual's own check): in XINGYING's 3D view the four markers sit on the drawn plate's corners. If not, correct the plate's position and direction first.
+3. A known weight at the plate centre: Fz reads the weight (within the 1.8 % gain tolerance), Fx and Fy near 0, the centre of pressure at the plate centre.
+4. Move the weight 100 mm along the long side, then 100 mm along the short side: the centre of pressure moves 100 mm the same way in XINGYING. The wrong way means the plate is rotated in XINGYING or a moment row has the wrong sign; 1,000 times too little or too much means the moment unit is wrong.
+5. Push horizontally along XINGYING's +x and +y: Fx and Fy take the sign XINGYING shows for that direction.
+6. Later, record the same take digitally with `nokov-record` and compare it with XINGYING's force export.
 
 **Limits.** The outputs change at most 500 times per second per plate; sampling them faster adds nothing. They come out about 16 to 19 ms after the force at Studio's settings (chapter 23, section 23.4), so forces sit that far behind the markers unless you subtract a delay measured on your setup. Moments move in whole N·m, so the centre of pressure moves in steps of 1 N·m / Fz: 1.25 mm at 800 N, 10 mm at 100 N. XINGYING's manual says analog force plates and EMG cannot be used interchangeably with digital force plates or digital EMG (Noraxon over its SDK, for example): with digital EMG in XINGYING, use take sync (24.2) or LSL (chapter 22) instead.
 
