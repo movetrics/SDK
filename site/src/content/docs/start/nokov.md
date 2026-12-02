@@ -1,50 +1,103 @@
 ---
 title: Work with NOKOV XINGYING
-description: An FDT file for every XINGYING take, XINGYING started from your program, the FDT's analog outputs as a XINGYING force plate, and XINGYING's stream in Python.
+description: Use Movetrics force plates next to NOKOV's XINGYING motion capture. Record a force file for every take, merge forces and markers into one C3D, start XINGYING from your program, show the plates inside XINGYING, and read the FDT natively.
 ---
 
-Three ways to use the FDT next to NOKOV's XINGYING motion capture software, and one to read XINGYING's own stream in Python. Written from XINGYING's manual (4.7 in English and Chinese, checked against 4.6) and run with the SDK's simulator; **none has run with XINGYING yet**. [Full details, status and limits](../../reference/24-nokov/). Building FDT support into XINGYING or other software? The [reference](../../reference/00-overview/) has the protocol, byte test vectors and a simulator of the FDT.
+This page is for two readers: labs that record with NOKOV's XINGYING and want Movetrics force plates in the same session, and software engineers who want to read the Force Data Terminal (FDT), the unit the plates connect to, directly in their own software.
 
-## An FDT file for every take
+Everything here follows XINGYING's public manual (versions 4.6 and 4.7, in English and Chinese) and was tested with the SDK's simulator of the FDT. **None of it has run with a XINGYING system yet.** Each section of the [full reference](../../reference/24-nokov/) says exactly how it was tested.
 
-Switch on Remote Trigger in XINGYING (data broadcast panel, section Capture-Trigger, port 7061). On the computer with the FDT:
+## Choose a route
+
+| You want | Route | You get |
+|---|---|---|
+| A force file for every XINGYING take | [Take sync](#a-force-file-for-every-take) | One CSV or C3D file per take, named like the take |
+| Markers and forces in one file | [One C3D](#markers-and-forces-in-one-c3d) | XINGYING's C3D with the plates added as standard force platforms |
+| XINGYING started and stopped by your program | [Remote Control](#start-and-stop-xingying-from-your-program) | One command or one Python call per take |
+| The plates in XINGYING's 3D view, graphs and export | [Analog outputs](#the-plates-inside-xingying) | The plates as XINGYING force plates, through an NI USB-6218 or USB-6225 |
+| XINGYING's markers and force plates in Python | [NOKOV's SDK library](#xingyings-stream-in-python-experimental) | Live frames in your program |
+| The FDT as a native device in your software | [The FDT protocol](#read-the-fdt-natively) | A direct USB connection, no analog card |
+
+Install the SDK once, on the computer the FDT is plugged into:
 
 ```sh
-pip install "movetrics-fdt[serial] @ git+https://github.com/movetrics/sdk#subdirectory=python"
-movetrics-fdt nokov-record --serial COM3 --rate 2000 --out D:\fdt-takes
+pip install "movetrics-fdt[serial,c3d] @ git+https://github.com/movetrics/sdk#subdirectory=python"
 ```
 
-Each time XINGYING records, you get `<take>.csv` (or `.c3d` with `--format c3d`) named like XINGYING's take, plus `<take>.nokov.json` with the trigger messages and the cut times. The cut is made in FDT time and aligns takes, not samples. Add `--lsl` to publish the FDT on Lab Streaming Layer at the same time, with each trigger as a marker.
+## A force file for every take
 
-To combine a take with XINGYING's own C3D of it, run `movetrics-fdt merge-c3d <xingying take>.c3d <take>.c3d`: the plates are placed from corner markers and lined up by rod taps, a SYNC IN cable or this trigger. [Plates in your camera's C3D](../camera-c3d/).
+XINGYING can announce each recording on the network (its Remote Trigger). The SDK listens and cuts the FDT's stream into one file per take.
+
+1. In XINGYING, open the data broadcast panel and switch on **Remote Trigger** in the section Capture-Trigger (port 7061).
+2. On the computer with the FDT, start the recorder a few seconds before the first take:
+
+   ```sh
+   movetrics-fdt nokov-record --serial COM3 --rate 2000 --out D:\fdt-takes
+   ```
+
+3. Record in XINGYING as usual.
+
+For each take you get `<take>.csv` (or `<take>.c3d` with `--format c3d`) and `<take>.nokov.json`, which records the trigger messages and where the take was cut. Takes are named like XINGYING's takes, Chinese names included, and nothing is overwritten. Add `--lsl` to publish the FDT on Lab Streaming Layer at the same time, with each trigger as a marker.
+
+The trigger travels over the network, so the cut lines up takes, not individual samples. To line up samples, use a sync cable or the rod taps of the next section.
+
+## Markers and forces in one C3D
+
+To combine a take with XINGYING's own C3D of it:
+
+```sh
+movetrics-fdt merge-c3d jump01.c3d jump01-fdt.c3d
+```
+
+The result is XINGYING's file unchanged, plus the plates as standard force platforms in XINGYING's lab frame. The plates are placed from four markers on their corners, and the two clocks are lined up by a sync cable, a few taps with a marked rod, or the trigger times from `nokov-record`. A report says how well each step worked. [Plates in your camera's C3D](../camera-c3d/) explains what to record.
 
 ## Start and stop XINGYING from your program
 
-Switch on Remote Control (section Capture-Remote, port 7060), then:
+1. In XINGYING's data broadcast panel, switch on **Remote Control** in the section Capture-Remote (port 7060).
+2. Start and stop a take by name:
 
-```sh
-movetrics-fdt nokov-control start --host 192.168.1.20 --name jump01 --database-path "D:\NOKOV\project"
-movetrics-fdt nokov-control stop --host 192.168.1.20 --name jump01
-```
+   ```sh
+   movetrics-fdt nokov-control start --host 192.168.1.20 --name jump01 --database-path "D:\NOKOV\project"
+   movetrics-fdt nokov-control stop --host 192.168.1.20 --name jump01
+   ```
+
+The 4.5 and 4.6 manuals write the path field as two words, `Database Path`; the 4.7 manual writes `DatabasePath`. The SDK sends `DatabasePath`; add `--spaced-path` if your XINGYING version expects the two-word form. In Python, use `capture_start_message()` and `send_capture_message()` from `movetrics_fdt.nokov`.
 
 ## The plates inside XINGYING
 
-An FDT with the analog board can feed XINGYING through an NI USB-6218 or USB-6225, so the plates show in XINGYING's 3D view and C3D export. This prints the wiring, the calibration matrix to type in and the known-load check to run before use:
+An FDT with analog outputs can feed XINGYING through an NI USB-6218 or USB-6225, so the plates appear in XINGYING's 3D view, force graphs and C3D export. One command prints the wiring, the calibration matrix to enter and a check with a known weight:
 
 ```sh
-movetrics-fdt nokov-analog-setup --firmware 1.2.8.22
+movetrics-fdt nokov-analog-setup --firmware 1.2.8.22    # your FDT's firmware version
 ```
 
-The values follow from the FDT's analog scale; how XINGYING expects some of them (plate type, moment unit, axes) is still to be confirmed with NOKOV, which is why the check comes first. With digital EMG inside XINGYING (Noraxon over its SDK, for example), XINGYING does not accept analog plates: use the take files or [LSL](../emg-and-cameras/) instead.
+Run the check before you rely on the data: the plate type, moment unit and axes that XINGYING expects are still to be confirmed with NOKOV, and the check shows at once if one is set differently.
+
+XINGYING does not combine analog force plates or EMG with digital force plates or digital EMG. With digital EMG in XINGYING, record the forces with [take sync](#a-force-file-for-every-take) or [Lab Streaming Layer](../emg-and-cameras/) instead.
 
 ## XINGYING's stream in Python (experimental)
 
-Markers, rigid bodies, skeletons and the force plates XINGYING reads, through NOKOV's own SDK library (Linux; in NOKOV's ROS repositories on GitHub, for example `mocap_nokov/deps/nokov_sdk/lib/x64/libnokov_sdk.so`):
+XINGYING streams markers, rigid bodies, skeletons and the force plates it reads to programs that use NOKOV's SDK library. The SDK reads that stream with NOKOV's own library for Linux, which NOKOV publishes in its ROS repositories on GitHub (for example `mocap_nokov/deps/nokov_sdk/lib/x64/libnokov_sdk.so`):
 
 ```sh
 export MOVETRICS_NOKOV_SDK=/path/to/libnokov_sdk.so
-movetrics-fdt nokov-sdk-check
-movetrics-fdt nokov-stream --server 10.1.1.198
+movetrics-fdt nokov-sdk-check                    # checks the library before use
+movetrics-fdt nokov-stream --server 10.1.1.198   # the address shown in XINGYING's data broadcast panel
 ```
 
-Checked against NOKOV's two published library builds without a XINGYING server; [details](../../reference/24-nokov/).
+It is tested against NOKOV's two published library builds, without a XINGYING server.
+
+## Read the FDT natively
+
+A native connection gives motion capture or analysis software the forces with one USB cable and no analog card. The forces are stamped when they are measured, and a digital connection works next to digital EMG. Everything needed is public under Apache-2.0:
+
+- **Connection.** The FDT appears as a USB serial port (FTDI FT232R) at 1,500,000 baud, 8 data bits, no parity, one stop bit, no flow control. Bluetooth LE carries the same bytes.
+- **Commands.** START_STREAM (0x01) starts the stream, STOP_STREAM (0x05) stops it, and SET_FILTER (0x1C) sets the rate per plate (50 to 2,000 frames per second) and the low-pass filter.
+- **Data.** One 24-byte frame per plate and sample: the plate's address, a 32-bit time stamp in 0.1 ms steps, then Fx, Fy, Fz in newtons and Mx, My, Mz in newton-metres as 16-bit integers, protected by a CRC-16.
+- **Sync.** On FDTs with a sync jack, the SYNC IN input takes a TTL edge, for example a camera system's sync output, and a host can ask the FDT to start streaming on a rising edge and to report every edge inside the stream, so forces and frames share one time base.
+- **Plate.** Each F1-3D plate is 350 mm by 600 mm. The axes and the origin are in [Units and axes](../../concepts/units-and-axes/).
+- **Without hardware.** Byte test vectors check a parser offline, and the [simulator](../simulator/) is a virtual FDT that speaks the same protocol over TCP or a virtual serial port. Reference clients in Python, TypeScript and MATLAB show a complete implementation.
+
+Start with the [reference overview](../../reference/00-overview/), then [framing](../../reference/03-host-link-framing/), [commands](../../reference/04-host-commands/) and the [measurement stream](../../reference/05-measurement-stream/).
+
+NOKOV and XINGYING are names of NOKOV. This page is not tested or endorsed by NOKOV.

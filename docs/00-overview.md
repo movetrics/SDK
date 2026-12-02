@@ -29,6 +29,8 @@ Both links carry the same frames. [02-transports.md](02-transports.md) has the d
 3. Read [20-simulator.md](20-simulator.md) to build and test a client without hardware.
 4. Read chapters 03 to 06 when you need the exact bytes.
 
+Adding the FDT to your own motion capture or analysis software? Read chapters 02, 03, 04 and 05 in that order, check your parser against the test vectors, and develop against the simulator. [24-nokov.md](24-nokov.md), section 24.7, lists what a driver needs on one page.
+
 ## Chapters in this repository
 
 | Chapter | Content |
@@ -58,6 +60,6 @@ Every statement says where it comes from:
 - **vector**: covered by the test vectors in [../vectors/](../vectors/);
 - **simulated**: produced by a host test or by the simulator, not by a device.
 
-A statement with none of these sources says it has not been measured yet. The specification describes controller firmware 1.2.8.0, which was checked by reading its code and by simulation tests. It has not been run on hardware. Conformance results are in [../CONFORMANCE.md](../CONFORMANCE.md). Every row there was run on simulated and recorded bytes, and none against a real controller.
+A statement with none of these sources says it has not been measured yet. The specification describes controller firmware 1.2.8.0, read from its code and checked by simulation tests. The Python client has streamed from a real FDT over USB, two plates at 2,000 frames per second each without a lost frame, and over Bluetooth (measured). The conformance results in [../CONFORMANCE.md](../CONFORMANCE.md) were run on simulated and recorded bytes.
 
 Do not send commands marked "do not send" in [04-host-commands.md](04-host-commands.md). They erase flash, reset the controller or start a firmware update.

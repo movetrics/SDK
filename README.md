@@ -46,8 +46,9 @@ Plug in an FDT, change one line, and the same program reads real plates. Other e
 | Plates next to EMG, EEG or cameras, with sync | [Record with EMG and cameras](https://developers.movetrics.com/start/emg-and-cameras/) |
 | C3D and external loads for OpenSim, Visual3D, Pose2Sim | [OpenSim and Pose2Sim](https://developers.movetrics.com/start/opensim/) |
 | The plates inside a camera system's C3D (NOKOV, OptiTrack, Qualisys, Vicon), placed and lined up in time | [Plates in your camera's C3D](https://developers.movetrics.com/start/camera-c3d/) |
+| The plates next to NOKOV XINGYING: a force file per take, XINGYING started from your program, the plates inside XINGYING | [Work with NOKOV XINGYING](https://developers.movetrics.com/start/nokov/) |
 | A browser app (Web Serial, Web Bluetooth) | [`ts/`](ts/) and [`examples/web/`](examples/web/) |
-| A client in another language | The [specification](docs/) and the [test vectors](vectors/) |
+| A client in another language, or the FDT inside your own software | The [specification](docs/), the [test vectors](vectors/) and the [simulator](https://developers.movetrics.com/start/simulator/) |
 | An AI assistant that builds it for you | [START_PROMPT.md](START_PROMPT.md), context in [AGENTS.md](AGENTS.md) |
 
 ## Why you can trust the numbers

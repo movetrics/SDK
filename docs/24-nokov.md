@@ -1,6 +1,6 @@
 # 24 Work with NOKOV XINGYING
 
-XINGYING is the motion capture software of NOKOV (Windows). This chapter gives the ways to use the FDT next to it and what each has been checked against. Sources: the XINGYING 4.7 manual in English and Chinese (https://xingying-docs.nokov.com/xingying/XingYing4.7-EN/, chapters Plugins & SDKs and Third-party adaptation), checked against the 4.6 manual in English (https://xingying-docs.nokov.com/xingying/XingYing4.6-EN/), which describes the same integration points and NOKOV's public GitHub (https://github.com/NOKOV-MOCAP). No XINGYING system was available while this was written: **nothing in this chapter has run with XINGYING yet.** Python: `movetrics_fdt.nokov`.
+XINGYING is NOKOV's motion capture software for Windows. This chapter gives each way to use the FDT next to it, step by step, and says how each was tested. Sources: the XINGYING 4.7 manual in English and Chinese (https://xingying-docs.nokov.com/xingying/XingYing4.7-EN/, chapters Plugins & SDKs and Third-party adaptation), checked against the 4.6 manual in English (https://xingying-docs.nokov.com/xingying/XingYing4.6-EN/), which describes the same integration points and NOKOV's public GitHub (https://github.com/NOKOV-MOCAP). **None of these routes has run with a XINGYING system yet.** Python: `movetrics_fdt.nokov`.
 
 ## 24.1 Which route
 
@@ -11,6 +11,7 @@ XINGYING is the motion capture software of NOKOV (Windows). This chapter gives t
 | The plates inside XINGYING: its 3D view, force graphs and C3D export | Analog outputs into an NI DAQ (24.4) | Values derived from the analog contract (chapter 23), computed consistency only. Not run in XINGYING |
 | Samples aligned with the markers to a millisecond | A sync cable (24.5) | Not yet: needs the FDT's sync modes, simulated only |
 | XINGYING's markers, rigid bodies and force plates (any maker) in Python | NOKOV's SDK library (24.6) | Experimental: checked against NOKOV's two GitHub builds without a server. Not yet run with XINGYING |
+| XINGYING reading the FDT directly, without an analog card | Native support (24.7) | Open to NOKOV: the protocol, test vectors and simulator are public |
 
 Take sync aligns takes, not samples: the trigger travels over the network, and that delay is in the cut. It has not been measured.
 
@@ -32,7 +33,7 @@ A name that exists already gets `-2`, `-3`, and so on: nothing is overwritten. T
 
 **Where the cut is.** The trigger's arrival is mapped onto the FDT clock with the clock map of chapter 22, so a take holds the FDT samples from the start time to the stop time in FDT time. A 2 s buffer (`--preroll`) keeps the samples that a trigger arriving a little late still needs. In the first 3 s the clock map is still warming up and the take's notes say so: start the recorder a few seconds before the first take.
 
-**Unusual input.** One broadcast received twice (once per network card) counts once. A stop without a start is logged and ignored. A new start before a stop closes the open take there. A stop naming another take is accepted with a note (the manual's own example pair does this). A stop whose `RESULT` is not `SUCCESS`, and a message that had to be repaired to parse, are noted. The manuals' own examples need repair: the trigger examples contain a bare `&`; the 4.5 and 4.6 manuals write the path field as `<Database Path VALUE=…>`, two words where 4.7 writes `DatabasePath`; and one 4.6 example has `< Delay`. Both spellings are read, and the field is always called `DatabasePath`. Which one XINGYING 4.6 really sends has not been seen yet. Without a stop the take closes after `--max-take` seconds (600). XINGYING's `DatabasePath` is recorded, never used as a path.
+**Unusual input.** One broadcast received twice (once per network card) counts once. A stop without a start is logged and ignored. A new start before a stop closes the open take there. A stop naming another take is accepted with a note (the manual's own example pair does this). A stop whose `RESULT` is not `SUCCESS`, and a message that had to be repaired to parse, are noted. The parser also reads every form found in the manuals' examples: a bare `&` in a value, the path field written `<Database Path VALUE=…>` (4.5 and 4.6 manuals) or `DatabasePath` (4.7), and `< Delay` with a space. The field is always reported as `DatabasePath`. Which form a given XINGYING version sends is to be confirmed with NOKOV. Without a stop the take closes after `--max-take` seconds (600). XINGYING's `DatabasePath` is recorded, never used as a path.
 
 With `--lsl` the FDT is also published on LSL (chapter 22) and each trigger becomes a marker, `NOKOV CaptureStart <take>`. To see what XINGYING sends, run `movetrics-fdt nokov-listen`. On Windows, allow Python through the firewall for the network XINGYING is on.
 
@@ -55,7 +56,7 @@ movetrics-fdt nokov-control stop --host 192.168.1.20 --name jump01
 
 `--host` can be a broadcast address. The path goes out as `DatabasePath`, as in the 4.7 manual; if XINGYING ignores it, add `--spaced-path` to send `<Database Path` as the 4.5 and 4.6 manuals show it (Python: `path_element="Database Path"`). With rigid-body or body templates loaded, `--database-path` must be XINGYING's current working directory, or the take cannot be opened in XINGYING's edit mode (the manual). In Python: `capture_start_message()`, `capture_stop_message()` and `send_capture_message()`.
 
-Status: the messages follow the manual's examples, field order and declaration, and read back through `parse_capture_message()`. Which path spelling XINGYING 4.6 accepts is not known. Not yet sent to XINGYING.
+Status: the messages follow the manual's examples, field order and declaration, and read back through `parse_capture_message()`. Which path spelling XINGYING 4.6 accepts is to be confirmed with NOKOV. Not yet sent to XINGYING.
 
 ## 24.4 The FDT's analog outputs as a force plate in XINGYING
 
@@ -87,7 +88,7 @@ My     6     0     0     0    72     0
 Mz     0     0     0     0     0    72
 ```
 
-Candidate B is the plain diagonal (200, 200, 800, 72, 72, 72) with the plate origin 30 mm below the top surface, if XINGYING offers an origin field; its sign convention for that field is not documented. Signs are the FDT's wire signs, the frame of the type-2 plates in the SDK's C3D files: Fy and Mx have the opposite sign to Movetrics Studio's CSV (chapter 19).
+Candidate B is the plain diagonal (200, 200, 800, 72, 72, 72) with the plate origin 30 mm below the top surface, if XINGYING offers an origin field; its sign convention is to be confirmed with NOKOV. Signs are the FDT's wire signs, the frame of the type-2 plates in the SDK's C3D files: Fy and Mx have the opposite sign to Movetrics Studio's CSV (chapter 19).
 
 **To confirm with NOKOV:** which plate type fits a six-channel conditioned plate (no generic type is documented; the AMTI and Bertec analog types take six channels and a matrix); whether its matrix takes moments per volt in N·m or N·mm; the axis convention of the chosen type and how the plate is oriented in the lab; whether an origin field exists; and which way the FDT plate's +x and +y point relative to its cable connector.
 
@@ -137,11 +138,26 @@ On Windows, NOKOV's library comes from its download page; this module has not be
 
 Status: in CI against NOKOV's GitHub builds 2.5.51.57 and 2.5.53.12 (x64), without a XINGYING server: loading, version, the layout check, a connection attempt that fails within the library's 5 s with its reason, and a clean shutdown. The conversions are tested on frames built in memory. Not yet run against XINGYING.
 
-## 24.7 Not here yet
+## 24.7 Native support in XINGYING
+
+A driver inside XINGYING would read the FDT over USB like the serial force plates XINGYING already supports, with no NI card. It would also work next to digital EMG, which the analog route (24.4) cannot. What a driver needs:
+
+| Topic | What the FDT does | Where |
+|---|---|---|
+| Connection | USB serial port (FTDI FT232R), 1,500,000 baud, 8N1, no flow control; Bluetooth LE carries the same bytes | chapter 02 |
+| Framing | Requests and replies start `FE ED` or `BE EF`, end `04 04`, CRC-16/CCITT-FALSE | chapter 03 |
+| Start, stop, rate | START_STREAM 0x01, STOP_STREAM 0x05; SET_FILTER 0x1C sets 50 to 2,000 frames per second per plate and the low-pass | chapter 04 |
+| Forces | One 24-byte frame per plate and sample: plate address, uint32 stamp in 0.1 ms ticks, Fx Fy Fz in N and Mx My Mz in N·m as int16 | chapter 05 |
+| Axes and origin | Plate 350 mm by 600 mm; moments about a point 30 mm below the top surface | chapter 19 |
+| Camera sync | On FDTs with a sync jack: start on a rising SYNC IN edge, and every edge as an event frame in the stream (SET_SYNC_MODE 0x28) | chapters 04 and 22 |
+| Testing without hardware | Byte test vectors for a parser; the simulator as a virtual serial port (`movetrics-fdt simulate --pty`) or TCP | chapters 15 and 20 |
+
+The reference clients in Python, TypeScript and MATLAB are complete implementations under Apache-2.0.
+
+## 24.8 Not here yet
 
 - XINGYING's stream on Lab Streaming Layer, next to the FDT.
 - Importing XINGYING's exports (C3D, `.forces`, `.anc`) into Movetrics Cloud: it needs sample files first.
-- XINGYING reading the FDT digitally: that needs NOKOV; the FDT protocol and the test vectors in this SDK are open for it.
 - This chapter in Chinese.
 
 NOKOV and XINGYING are NOKOV's names. Nothing here is tested or endorsed by NOKOV.
