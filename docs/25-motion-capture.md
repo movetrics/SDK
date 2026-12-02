@@ -44,7 +44,7 @@ Simulated takes agree this well because the simulation is exact; a real take wil
 
 A second marker near the rod's top (`--rod-top-marker`, or a name with `top`, `upper`, `head`, `end` or `back`) adds a test of the horizontal force signs: push the rod into the plate at a slant and the horizontal force must point along the rod (25.4).
 
-**Save the setup.** The first take with taps in a new lab layout gives the plates' positions and which way round they lie: save it with `--save-setup lab.json` and pass `--setup lab.json` for later takes. Those then need no taps, and the corner markers, when present, still place each plate in its take; a plate more than 5 mm from where the setup has it gets a warning. Markers more than 50 mm from the setup's plate are not taken as that plate without taps: the plate is then placed from the setup, with a warning that it may have moved. A take without corner markers is placed from the setup alone, which the report notes.
+**Save the setup.** The first take with taps in a new lab layout gives the plates' positions and which way round they lie: save it with `--save-setup lab.json` and pass `--setup lab.json` for later takes. Those then need no taps, and the corner markers, when present, still place each plate in its take; a plate more than 5 mm from where the setup has it gets a warning. Markers more than 50 mm from the setup's plate are not taken as that plate without taps: the plate is then placed from the setup, with a warning that it may have moved. A plate whose corner markers lie turned by more than 10° against the setup is refused unless the take's taps show which way round it lies. A take without corner markers is placed from the setup alone, which the report notes.
 
 **Timing.** Record the FDT with its low-pass off for timing work (`set_rate(rate, 0)`): a filter delays slow force changes against the markers (25.3). Start the FDT recording before the camera's and stop it after, so the FDT covers the whole camera take.
 
@@ -128,7 +128,7 @@ The report (`movetrics-merge-report/1`, JSON) holds the inputs (frames, rates, m
 | Check | Warning | Error |
 |---|---|---|
 | CoP against the rod tip, rms per plate | above 10 mm | above 25 mm |
-| Plate against its saved setup | more than 5 mm away; markers beyond 50 mm left unmatched | |
+| Plate against its saved setup | more than 5 mm away; markers beyond 50 mm left unmatched | turned by more than 10° without taps; setup axes that are no plate frame in this lab |
 | Which way round a plate lies | | not shown by taps or setup |
 | Slanted push against the force, median angle | above 45° | above 120° over 2 or more pushes |
 | FDT coverage of the camera take | frames without FDT data | |
@@ -157,7 +157,7 @@ The steps are public too: `find_plate_rectangles(camera)`, `detect_force_taps(re
 
 ## 25.8 Plate setup file
 
-`--save-setup` writes `movetrics-plate-setup/1` JSON: per FDT plate its centre and x and y axes in the camera's lab frame (mm), the corner markers' names, where the orientation came from, the CoP-to-tip rms and the number of taps; the marker height, the plate size, the trigger delay when one was measured, and the hashes of the take it came from. A setup is saved only when every plate's orientation came from taps or from an earlier setup.
+`--save-setup` writes `movetrics-plate-setup/1` JSON: per FDT plate its centre and x and y axes in the camera's lab frame (mm), the corner markers' names, where the orientation came from, the CoP-to-tip rms and the number of taps; the marker height, the plate size, the trigger delay when one was measured, and the hashes of the take it came from. A setup is saved only when every plate's orientation came from taps or from an earlier setup. A setup that is read must give each plate unit x and y axes at right angles, with x × y pointing down into the plate in the take's lab; otherwise it is refused.
 
 ## 25.9 What has been tested
 

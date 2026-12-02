@@ -58,6 +58,7 @@ COP_TIP_WARN_MM: Final = 10.0  # CoP against the rod tip: above this the file pa
 COP_TIP_REJECT_MM: Final = 25.0  # above this the plate's placement or orientation cannot be right
 MOVED_WARN_MM: Final = 5.0  # a plate this far from its saved setup gets a warning
 MOVED_LIMIT_MM: Final = 50.0  # beyond this the setup is not the same plate position any more
+SETUP_AXIS_COS: Final = math.cos(math.radians(10.0))  # a plate's axes within 10 deg of its setup's count as the same
 TAP_SEARCH_TOLERANCE_S: Final = 0.030
 TAP_MIN_PAIRS: Final = 3
 DRIFT_MIN_PAIRS: Final = 4
@@ -1122,14 +1123,27 @@ def load_setup(path: str | Path) -> dict[str, Any]:
 
 
 def _setup_placements(setup: Mapping[str, Any]) -> dict[int, PlatePlacement]:
+    """The plates of a setup file, refused unless each has a centre and two unit axes at right angles."""
     np = _numpy()
     out = {}
-    for item in setup.get("plates", []):
-        out[int(item["fdt_plate"])] = PlatePlacement(
-            fdt_plate=int(item["fdt_plate"]), centre_mm=np.asarray(item["centre_mm"], dtype=float),
-            x_axis=np.asarray(item["x_axis"], dtype=float), y_axis=np.asarray(item["y_axis"], dtype=float),
-            source="setup", orientation="setup", markers=tuple(item.get("markers", ())),
-            size_mm=tuple(setup.get("plate_size_mm", PLATE_SIZE_MM)))  # type: ignore[arg-type]
+    try:
+        for item in setup.get("plates", []):
+            plate = int(item["fdt_plate"])
+            centre, x_axis, y_axis = (np.asarray(item[key], dtype=float) for key in ("centre_mm", "x_axis", "y_axis"))
+            vectors_ok = all(v.shape == (3,) and np.all(np.isfinite(v)) for v in (centre, x_axis, y_axis))
+            if not vectors_ok or abs(np.linalg.norm(x_axis) - 1) > 0.01 or abs(np.linalg.norm(y_axis) - 1) > 0.01 \
+                    or abs(float(x_axis @ y_axis)) > 0.02:
+                raise MergeError(f"the setup's plate {plate} has no valid frame: its x and y axes must be unit "
+                                 "vectors at right angles (a setup saved by merge-c3d has them)")
+            out[plate] = PlatePlacement(
+                fdt_plate=plate, centre_mm=centre, x_axis=x_axis, y_axis=y_axis, source="setup", orientation="setup",
+                markers=tuple(item.get("markers", ())),
+                size_mm=tuple(setup.get("plate_size_mm", PLATE_SIZE_MM)))  # type: ignore[arg-type]
+    except (KeyError, TypeError, ValueError) as error:
+        if isinstance(error, MergeError):
+            raise
+        raise MergeError("the plate setup is not one saved by merge-c3d: each plate needs fdt_plate, centre_mm, "
+                         "x_axis and y_axis") from None
     return out
 
 
@@ -1699,6 +1713,10 @@ def _assign(report: MergeReport, plates: Sequence[int], found: Sequence[_Rectang
     """One placement per FDT plate: which rectangle (named, tapped, or nearest the setup), which way round (taps,
     else the setup), and how well the taps agree."""
     np = _numpy()
+    for plate, reference in saved.items():
+        if float(np.cross(reference.x_axis, reference.y_axis) @ down) < SETUP_AXIS_COS:
+            raise MergeError(f"the setup's plate {plate} does not lie flat in this lab with x cross y pointing down into "
+                             "it: the setup belongs to another lab frame, or was not saved by merge-c3d")
     index = {id(r): k for k, r in enumerate(found)}
     taken: set[int] = set()
     chosen: dict[int, int | None] = {}
@@ -1764,8 +1782,20 @@ def _assign(report: MergeReport, plates: Sequence[int], found: Sequence[_Rectang
         if plate in saved:
             reference = saved[plate]
             moved = float(np.linalg.norm(placement.centre_mm - reference.centre_mm))
-            turned = placement.x_axis @ reference.x_axis < 0
-            if placement.orientation != "taps":
+            along = float(placement.x_axis @ reference.x_axis)
+            turned = along < 0
+            if abs(along) < SETUP_AXIS_COS:
+                # The setup's long side runs across this take's rectangle: the plate was turned, or the setup is
+                # another lab's. Only taps can say which way round it lies now.
+                angle = math.degrees(math.acos(min(1.0, abs(along))))
+                if placement.orientation != "taps":
+                    report.errors.append(f"plate {plate} lies turned by {angle:.0f} deg against the setup: tap it with "
+                                         "the rod and save a new setup")
+                    placement.orientation = "setup-mismatch"
+                else:
+                    report.warnings.append(f"plate {plate} lies turned by {angle:.0f} deg against the setup (taps "
+                                           "decide)")
+            elif placement.orientation != "taps":
                 if turned:
                     placement = placement.turned()
                 placement.orientation = "setup"

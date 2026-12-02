@@ -181,6 +181,38 @@ class MergeTests(unittest.TestCase):
             mocap.merge_c3d(camera, take.recording(), None, fdt_start_ms=-500.0)
         self.assertIn("nothing says which one is this plate", str(refused.exception))
 
+    def test_a_setup_that_does_not_fit_the_take_is_refused(self) -> None:
+        take = tap_take(taps=[], tip_name="LHEE", top_name=None)
+        camera = take.write_camera(self.dir / "bare.c3d")
+        plate = take.plates[0]
+        good = {"format": mocap.SETUP_FORMAT, "plates": [{"fdt_plate": 1, "centre_mm": [*plate.centre_mm, 0.0],
+                                                          "x_axis": plate.x_axis.tolist(), "y_axis": plate.y_axis.tolist()}]}
+        report = mocap.merge_c3d(camera, take.recording(), None, setup=good, fdt_start_ms=-500.0)
+        self.assertEqual(report.plates[0]["orientation"], "setup")
+        # Turned by 90 deg against the markers: only taps could say which way round it lies now.
+        across = json.loads(json.dumps(good))
+        across["plates"][0].update(x_axis=(-plate.y_axis).tolist(), y_axis=plate.x_axis.tolist())
+        with self.assertRaises(mocap.MergeError) as turned:
+            mocap.merge_c3d(camera, take.recording(), None, setup=across, fdt_start_ms=-500.0)
+        self.assertIn("turned by 90 deg against the setup", str(turned.exception))
+        # x cross y pointing up is not a plate frame in this lab.
+        upward = json.loads(json.dumps(good))
+        upward["plates"][0]["y_axis"] = (-plate.y_axis).tolist()
+        with self.assertRaises(mocap.MergeError) as flipped:
+            mocap.merge_c3d(camera, take.recording(), None, setup=upward, fdt_start_ms=-500.0)
+        self.assertIn("x cross y pointing down", str(flipped.exception))
+        # Axes that are not unit vectors at right angles, and a setup missing its axes.
+        for broken in ({"x_axis": [1.0, 0.0, 0.0], "y_axis": [1.0, 0.0, 0.0]}, {"x_axis": [2.0, 0.0, 0.0]}):
+            bad = json.loads(json.dumps(good))
+            bad["plates"][0].update(broken)
+            with self.assertRaises(mocap.MergeError) as invalid:
+                mocap.merge_c3d(camera, take.recording(), None, setup=bad, fdt_start_ms=-500.0)
+            self.assertIn("no valid frame", str(invalid.exception))
+        missing = {"format": mocap.SETUP_FORMAT, "plates": [{"fdt_plate": 1, "centre_mm": [0.0, 0.0, 0.0]}]}
+        with self.assertRaises(mocap.MergeError) as incomplete:
+            mocap.merge_c3d(camera, take.recording(), None, setup=missing, fdt_start_ms=-500.0)
+        self.assertIn("not one saved by merge-c3d", str(incomplete.exception))
+
     def test_plates_are_told_apart_and_turned_by_their_taps(self) -> None:
         taps = [Tap(1.0, 1, 0.12, 0.22), Tap(1.8, 2, -0.1, 0.2), Tap(2.7, 1, -0.12, -0.2), Tap(3.5, 2, 0.13, -0.21),
                 Tap(4.4, 1, 0.1, -0.25), Tap(5.2, 2, -0.12, -0.22)]
