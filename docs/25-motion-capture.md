@@ -2,7 +2,7 @@
 
 A camera system (NOKOV XINGYING, Vicon Nexus, Qualisys QTM, OptiTrack Motive and others) writes its markers to a C3D file; the FDT records the forces on its own clock. `movetrics-fdt merge-c3d` writes one C3D from the two: the camera file as it was, plus each FDT plate as a standard force platform placed in the camera's lab frame, so that a C3D reader computes the forces and the centre of pressure where the plate really is. The file also says how the two clocks were lined up and how well. Python: `movetrics_fdt.mocap`.
 
-**Status.** Tested on synthetic takes and on 23 real camera files from other makers' systems (25.9). **It has not yet been run with a real FDT next to a camera system**, and nothing in this chapter is a measured accuracy. The numbers in the report are measured in each take; the limits that decide its verdict are design choices, not specifications.
+**Before you rely on it.** The merge is tested on synthetic takes and on 23 real camera files from other makers' systems (25.9). **It has not yet been run with a real FDT next to a camera system**, so nothing in this chapter is a measured accuracy: check the first merged file of a new lab setup against your camera software's own view of the plates. The numbers in the report are measured in each take; the limits that decide its verdict are design choices, not specifications.
 
 ## 25.1 Quick start
 
@@ -26,7 +26,7 @@ FDT      plates [1] at 1000 Hz, 6.999 s (sdk-c3d), written at 1000 Hz (5 per cam
 Time     taps: offset -1234.5678 s, drift 0 ppm (not fitted), residual 0.09 ms rms over 5, +/-0.09 ms (95 %, statistical)
 Plate 1 -> C3D plate 1: placed from markers (FP1_A FP1_B FP1_C FP1_D), orientation from taps; CoP vs rod tip 0.1 mm rms, max 0.1 mm over 5 tap(s)
 Checks   markers_unchanged yes; readback_force_max_n 0.0; readback_cop_max_mm 0.0
-Note     clocks not compared for drift: at 66 ppm (measured once between an FDT and a phone) this take's far end would be 0.2 ms off
+Note     clocks not compared for drift: at 66 ppm (the difference measured between an FDT and a phone) this take's far end would be 0.2 ms off
 ```
 
 Simulated takes agree this well because the simulation is exact; a real take will show larger numbers, and the report shows them.
@@ -77,7 +77,7 @@ where camera time is 0 at the first frame of the capture (a file cropped to star
 
 - the FDT's low-pass filter: at 50 Hz it delays slow force changes by about 4.5 to 5.4 ms (computed, chapter 23); record with the low-pass off;
 - the camera system's own latency between exposure and frame time, and the delay of its sync output (unless given);
-- an unfitted drift: without a fitted drift, the report says what 66 ppm (measured once between an FDT and a phone, not a property of any camera system) would cost at the take's far end, as a note below 1 ms and a warning above.
+- an unfitted drift: without a fitted drift, the report says what a drift of 66 ppm would cost at the take's far end, as a note below 1 ms and a warning above. 66 ppm is the difference measured between an FDT's clock and a phone's; your camera system's clock will differ, and 4 or more taps over 20 s measure it.
 
 ## 25.4 The plate's frame
 
@@ -87,7 +87,9 @@ The FDT reports per plate `fx fy fz` (N) and `mx my mz` (N·m) with Studio's sig
 cop_x = (-my - 0.030 * fx) / fz        cop_y = (-mx + 0.030 * fy) / fz
 ```
 
-in metres from the plate's centre. To put the plate into a lab, the merge needs the plate's axes, and it takes them from this formula. The formula is that of a right-handed frame whose z axis points **down** into the plate, with the moment reference on its z axis 30 mm deep, after Studio's sign map has turned `fy` and `mx` over. The merge therefore takes the CoP's x and y as that frame's x and y (so x × y points down), and the vocabulary's `fy` as the force along −y. This is the merge's working hypothesis; it agrees with the CoP formula and Studio's sign map, but it has not yet been confirmed with a real plate. A slanted push with a two-marker rod tests it in every take that has one: the report's `shear_check` gives the median angle between the horizontal force and the rod over the pushes, warns when it is above 45° and refuses the file when it is above 120° over two or more pushes, the sign of a reversed axis.
+in metres from the plate's centre. To put the plate into a lab, the merge needs the plate's axes, and it takes them from this formula. The formula is that of a right-handed frame whose z axis points **down** into the plate, with the moment reference on its z axis 30 mm deep, after Studio's sign map has turned `fy` and `mx` over. The merge therefore takes the CoP's x and y as that frame's x and y (so x × y points down), and the vocabulary's `fy` as the force along −y.
+
+**The horizontal force directions are derived, not yet confirmed.** The CoP and the vertical force are placed by the corner markers and checked by the rod taps in every take. The directions of `fx` and `fy` in the lab follow from the CoP formula and Studio's sign map; they have not yet been confirmed with a slanted push on a real plate. A take can test them: push a two-marker rod into the plate at a slant, and the report's `shear_check` gives the median angle between the horizontal force and the rod over the pushes. It warns above 45° and refuses the file above 120° over two or more pushes, the sign of a reversed axis. If your analysis depends on the horizontal forces (braking and propulsion, joint moments), include such pushes in the take that saves your setup.
 
 The x axis runs along the plate's 350 mm side and y along the 600 mm side.
 
@@ -111,9 +113,9 @@ with k = 1000 for a mm file (N·m to N·mm) and 1 for metres. Corners are number
 
 **Rate.** C3D stores analog data at a whole number of samples per camera frame. When the camera file has analog channels, the FDT channels join them at their rate; otherwise the rate is the smallest multiple of the camera rate at or above the FDT's (`--analog-rate` sets it). The FDT signal is resampled onto that clock through the time mapping of 25.3 with a band-limited kernel (Lanczos, 6 lobes); a sine up to 150 Hz at 1,000 or 2,000 samples/s comes through within 0.25 % of its amplitude, 0.4 % at 200 Hz (computed). When the new rate is lower, the kernel also filters out what the new rate cannot hold, so nothing folds back. Camera frames that the FDT recording does not cover get zero forces and a warning. Missing samples in the FDT recording (gaps) refuse the file unless `--fill-gaps` bridges them with straight lines, which the report lists.
 
-**What stays as it was.** The camera file's markers, its header's first frame, its analog channels and its own force plates keep their values and numbers; ours are added after them. Files with more than 255 analog channels continue their parameters in `LABELS2`, `UNITS2` and so on, as Vicon writes them. Where a camera file's plates name channels it does not have, empty channels are added first so that ours are not read as theirs; the report lists that as a repair.
+**What stays as it was.** The camera file's markers, its header's first frame, its analog channels and its own force plates keep their values and numbers; the FDT plates are added after them. Files with more than 255 analog channels continue their parameters in `LABELS2`, `UNITS2` and so on, as Vicon writes them. Where a camera file's plates name channels it does not have, empty channels are added first so that the FDT channels are not read as theirs; the report lists that as a repair.
 
-**Read back.** After writing, the merge reads the file again with ezc3d and checks that the markers and the camera's analog channels are unchanged, and that ezc3d's force and centre of pressure for our plates match what was meant (within 0.1 N and, where Fz is above 50 N, 0.1 mm). A difference beyond these refuses the file.
+**Read back.** After writing, the merge reads the file again with ezc3d and checks that the markers and the camera's analog channels are unchanged, and that ezc3d's force and centre of pressure for the FDT plates match what was meant (within 0.1 N and, where Fz is above 50 N, 0.1 mm). A difference beyond these refuses the file.
 
 **In the file.** A `MOVETRICS_MERGE` parameter group records `FORMAT` (`movetrics-merge/1`), `SDK_VERSION`, `VERDICT`, `FDT_PLATES` (the C3D plate number of each FDT plate), `TIME_METHOD`, `OFFSET_S`, `DRIFT_PPM`, `DRIFT_FITTED`, `TIME_RESIDUAL_MS`, `TIME_UNCERTAINTY_MS`, `COP_TIP_RMS_MM`, `TAPS`, `ORIENTATION`, `PLACEMENT`, the SHA-256 of both input files (`CAMERA_SHA256`, `FDT_SHA256`) and a `NOTE` that the values are measured in this take.
 
@@ -132,7 +134,7 @@ The report (`movetrics-merge-report/1`, JSON) holds the inputs (frames, rates, m
 | Which way round a plate lies | | not shown by taps or setup |
 | Slanted push against the force, median angle | above 45° | above 120° over 2 or more pushes |
 | FDT coverage of the camera take | frames without FDT data | |
-| `FORCE_PLATFORM:ZERO` frames of the camera file | load on our plate there (readers that follow the C3D format zero every plate over those frames) | |
+| `FORCE_PLATFORM:ZERO` frames of the camera file | load on an FDT plate there (readers that follow the C3D format zero every plate over those frames) | |
 | Gaps in the FDT recording | bridged with `--fill-gaps` | not bridged |
 | Read-back of the written file | | any difference beyond 25.5's limits |
 | Clocks | hand offset unchecked; one SYNC IN edge; trigger only | no method available |
@@ -162,6 +164,6 @@ The steps are public too: `find_plate_rectangles(camera)`, `detect_force_taps(re
 ## 25.9 What has been tested
 
 - **Synthetic takes** (`python/tests/test_mocap.py`): a plate turned 0°, 30°, 90°, 180° and 270° at camera rates of 100, 120 and 250 Hz; two plates with swapped numbering; drift of 80 ppm fitted from taps; a single SYNC IN edge and an edge per frame; a setup from one take placing the next, with and without corner markers, and correcting XINGYING's trigger delay; metre files and files cropped to start at frame 40; a camera file with its own analog channels and plate, one with more than 255 analog channels, one whose plates name missing channels; FDT files written by this SDK as C3D and CSV; holes in the FDT recording; slanted pushes with the horizontal force reversed; refusals; the command line. On these takes the offset comes back within about 0.2 ms and the CoP lies within 0.1 mm of the tip (simulated: the simulation has no filter, no camera latency and no marker noise beyond what it adds).
-- **23 camera files from other systems** (Vicon Nexus and Workstation, Qualisys QTM, BTS, Motion Analysis, Codamotion, MotionMonitor and the C3D.org samples; not in the repository, set `MOVETRICS_VENDOR_C3D` to a local copy to run the test): our plate is written into each, the markers and the file's own analog channels and plates read back unchanged with ezc3d.
-- **A second reader**: the `c3d` Python package reads our analog channels with the same values as ezc3d.
-- **Not yet**: a real FDT next to a camera system; opening a merged file in Visual3D, OpenSim, Mokka or the camera maker's own software; XINGYING's trigger with XINGYING; the slanted-push test of 25.4 with a real plate.
+- **23 camera files from other systems** (Vicon Nexus and Workstation, Qualisys QTM, BTS, Motion Analysis, Codamotion, MotionMonitor and the C3D.org samples): an FDT plate is written into each, and the markers and the file's own analog channels and plates read back unchanged with ezc3d. The files do not ship with the SDK; to run this test on your own files, set `MOVETRICS_VENDOR_C3D` to their folder.
+- **A second reader**: the `c3d` Python package reads the FDT plates' analog channels with the same values as ezc3d.
+- **Not yet tested**: a real FDT next to a camera system; opening a merged file in Visual3D, OpenSim, Mokka or the camera maker's own software; XINGYING's trigger with XINGYING running; the slanted-push test of 25.4 on a real plate. Until then, treat the merge report's numbers as what they are, measured in your take, and look at the first merged file of a new setup in your own analysis software.

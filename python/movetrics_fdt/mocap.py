@@ -1,5 +1,5 @@
-"""Add the FDT's plates to a camera system's C3D: one file, the markers untouched, our plates as standard force
-platforms (docs/25-motion-capture.md). Needs the c3d extra (ezc3d and numpy).
+"""Add the FDT's plates to a camera system's C3D: one file, the markers untouched, the FDT plates as standard
+force platforms (docs/25-motion-capture.md). Needs the c3d extra (ezc3d and numpy).
 
 Any camera system that writes C3D (NOKOV XINGYING, Vicon, Qualisys, OptiTrack, ...) records the markers; the FDT
 records the forces on its own clock. merge_c3d() puts the two into one file in five steps and reports each:
@@ -14,18 +14,18 @@ records the forces on its own clock. merge_c3d() puts the two into one file in f
 4. Resample the FDT channels onto the camera file's analog clock (a whole number of samples per camera frame, as
    C3D requires) with a band-limited kernel, through the mapping of step 3.
 5. Write each plate as a TYPE-2 force platform the way camera systems write their own (31 TYPE-2 plates in 12
-   vendor files, docs/25 section 25.5): channels in the plate's z-down frame carrying the ground reaction, moments
+   files from other makers' systems, docs/25 section 25.5): channels in the plate's z-down frame carrying the ground reaction, moments
    in N*mm about the centre of the top surface, FORCE_PLATFORM:ORIGIN 0. Then read the file back with ezc3d and
    compare.
 
 The report states the method, the residual and statistical uncertainty measured in this take, the CoP against the
-rod tip when there were taps, and what was not measured. Nothing in it is a bench result.
+rod tip when there were taps, and what was not measured. Every number in it describes that take only.
 
-Frame convention (docs/25 section 25.4, hypothesis H1): the FDT's wire channels form a right-handed z-down frame
-with the moment reference 30 mm below the top. The vocabulary's CoP x and y run along that frame's x and y, so a
-plate's CoP axes in the lab satisfy x_axis x y_axis = down, and the vocabulary's fy is the force along -y (Studio's
-sign map). A slanted push with a two-marker rod tests the horizontal signs (shear_check in the report); that test
-has not been run on a bench yet.
+Frame convention (docs/25 section 25.4): the FDT's wire channels form a right-handed z-down frame with the moment
+reference 30 mm below the top. The vocabulary's CoP x and y run along that frame's x and y, so a plate's CoP axes in
+the lab satisfy x_axis x y_axis = down, and the vocabulary's fy is the force along -y (Studio's sign map). The
+direction of the horizontal forces in this frame follows from the CoP formula and has not yet been confirmed with a
+slanted push on a real plate; a take with a two-marker rod tests it (shear_check in the report).
 """
 
 from __future__ import annotations
@@ -63,8 +63,8 @@ TAP_SEARCH_TOLERANCE_S: Final = 0.030
 TAP_MIN_PAIRS: Final = 3
 DRIFT_MIN_PAIRS: Final = 4
 DRIFT_MIN_SPAN_S: Final = 20.0
-# Measured once between an FDT and a phone (video sync work, 28 Oct 2026); used only to say what an unfitted drift
-# could cost over a take, never as a property of a camera system.
+# A clock difference measured between an FDT and a phone; used only to say what an unfitted drift could cost over a
+# take, never as a property of a camera system.
 REFERENCE_DRIFT_PPM: Final = 66.0
 
 _TAP_MARKER: Final = re.compile(r"(rod|tap|wand|stick|pointer)|^tip$", re.I)  # not 'tip' inside a name (LTIP, toe tip)
@@ -938,8 +938,8 @@ def _drift_allowance(fit: TimeFit, fdt: FdtTake) -> tuple[str, float] | None:
     off_ms = far * REFERENCE_DRIFT_PPM * 1e-3
     if far < 1.0:
         return None
-    return (f"clocks not compared for drift: at {REFERENCE_DRIFT_PPM:g} ppm (measured once between an FDT and a "
-            f"phone) this take's far end would be {off_ms:.1f} ms off"), off_ms
+    return (f"clocks not compared for drift: at {REFERENCE_DRIFT_PPM:g} ppm (the difference measured between an FDT "
+            f"and a phone) this take's far end would be {off_ms:.1f} ms off"), off_ms
 
 
 # ----- resampling and channels --------------------------------------------------------------------------------
@@ -1269,7 +1269,7 @@ def _write_merged(camera: CameraTake, out: Path, placements: Sequence[PlatePlace
     pad = max(0, int(channel.max()) - existing) if channel.size else 0
     if pad:
         repairs.append(f"FORCE_PLATFORM:CHANNEL points at channel {existing + pad} of {existing}: {pad} empty channel(s) "
-                       "added first, so that none of the file's own plates reads ours")
+                       "added first, so that none of the file's own plates reads the FDT plates' channels")
     units_unit = "Nmm" if camera.mm_per_unit == 1.0 else "Nm" if camera.mm_per_unit == 1000.0 else "N*unit"
     new_labels = [f"Movetrics.empty{k + 1}" for k in range(pad)]
     new_units = [""] * pad
@@ -1324,13 +1324,13 @@ def _write_merged(camera: CameraTake, out: Path, placements: Sequence[PlatePlace
         value = platform[key].get("value")
         if isinstance(value, list) and len(value) == used and used:
             platform[key]["value"] = [_ascii(str(v)) for v in value] + [f"Movetrics {p.fdt_plate}" for p in placements]
-            repairs.append(f"FORCE_PLATFORM:{key} extended with our plates")
+            repairs.append(f"FORCE_PLATFORM:{key} extended with the FDT plates")
         elif isinstance(value, _numpy().ndarray) and value.ndim >= 1 and value.shape[-1] == used and used:
             extra = np.zeros(value.shape[:-1] + (plates,))
             if key == "ROTATION" and value.shape[:-1] == (3, 3):  # an old per-plate rotation: ours need none
                 extra[:] = np.eye(3)[:, :, None]
             c3d.add_parameter("FORCE_PLATFORM", key, np.concatenate([value.astype(float), extra], axis=-1))
-            repairs.append(f"FORCE_PLATFORM:{key} extended for our plates ("
+            repairs.append(f"FORCE_PLATFORM:{key} extended for the FDT plates ("
                            + ("identity" if key == "ROTATION" else "zeros") + ")")
     for name, value in merge_params().items():
         if isinstance(value, (list, tuple)) and value and all(isinstance(v, int) and not isinstance(v, bool) for v in value):
@@ -1371,7 +1371,7 @@ def _verify(camera: CameraTake, out: Path, placements: Sequence[PlatePlacement],
     ours = analogs[first:first + local.shape[0] * 6].reshape(local.shape)
     channel_error = float(np.max(np.abs(ours - local))) if local.size else 0.0
     if channel_error > 1e-3 * max(1.0, float(np.max(np.abs(local)))):
-        problems.append(f"our channels did not read back (largest difference {channel_error:.3g})")
+        problems.append(f"the FDT plates' channels did not read back (largest difference {channel_error:.3g})")
     platforms = back["data"].get("platform", [])
     if vendor_before is not None and camera.force_plates:
         worst = 0.0
@@ -1397,9 +1397,9 @@ def _verify(camera: CameraTake, out: Path, placements: Sequence[PlatePlacement],
     checks["readback_force_max_n"] = round(force_error, 4)
     checks["readback_cop_max_mm"] = round(cop_error, 4)
     if force_error > 0.1:
-        problems.append(f"ezc3d reads our forces {force_error:.3g} N away from what was written")
+        problems.append(f"ezc3d reads the FDT plates' forces {force_error:.3g} N away from what was written")
     if cop_error > 0.1:
-        problems.append(f"ezc3d puts our CoP {cop_error:.3g} mm away from the FDT's")
+        problems.append(f"ezc3d puts the FDT plates' CoP {cop_error:.3g} mm away from the FDT's")
     return checks, problems
 
 
@@ -1423,7 +1423,7 @@ def merge_c3d(camera: str | Path | CameraTake, fdt: str | Path | Recording | Fdt
               report_path: str | Path | None = None,
               force: bool = False) -> MergeReport:
     """Add the FDT's plates to a camera C3D (module docstring). With out=None nothing is written: the report says
-    what the merge would do (the Cloud's check step). Raises MergeError (with .report) when the verdict is REJECTED,
+    what the merge would do. Raises MergeError (with .report) when the verdict is REJECTED,
     unless force=True, which writes anyway and keeps the errors in the report and the file.
 
     corners: {fdt_plate: [four marker names]} (any order); without it, still markers that form a plate-sized
@@ -1516,7 +1516,7 @@ def _merge(report: MergeReport, camera_in: Any, fdt_in: Any, out: Path | None, s
     # 4. The analog clock.
     if camera.analog_channels and analog_rate_hz and abs(analog_rate_hz - camera.analog_rate_hz) > 1e-6:
         raise MergeError(f"the camera file's analog rate is {camera.analog_rate_hz:g} Hz; C3D has one analog rate, "
-                         "so ours must be the same")
+                         "so the FDT channels must use it too")
     rate = camera.analog_rate_hz if camera.analog_channels else (
         analog_rate_hz or camera.rate_hz * math.ceil(rec.rate_hz / camera.rate_hz - 1e-9))
     per_frame = rate / camera.rate_hz
@@ -1553,7 +1553,7 @@ def _merge(report: MergeReport, camera_in: Any, fdt_in: Any, out: Path | None, s
     if coverage < 0.999:
         first, last = np.flatnonzero(covered)[[0, -1]] // per_frame
         report.warnings.append(f"the FDT recording covers camera frames {int(first)} to {int(last)} of 0 to "
-                               f"{camera.frames - 1}: our plates read 0 N outside")
+                               f"{camera.frames - 1}: the FDT plates read 0 N outside")
     local = np.array([_local_channels(vocab[k], camera.mm_per_unit) for k in range(len(placements))])
 
     # Expected values for the read-back check, from the vocabulary directly.
@@ -1791,7 +1791,7 @@ def _assign(report: MergeReport, plates: Sequence[int], found: Sequence[_Rectang
                 if placement.orientation != "taps":
                     report.errors.append(f"plate {plate} lies turned by {angle:.0f} deg against the setup: tap it with "
                                          "the rod and save a new setup")
-                    placement.orientation = "setup-mismatch"
+                    placement.orientation = "setup-turned"
                 else:
                     report.warnings.append(f"plate {plate} lies turned by {angle:.0f} deg against the setup (taps "
                                            "decide)")

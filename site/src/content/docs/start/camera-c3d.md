@@ -33,4 +33,9 @@ print(report.verdict, report.time["method"], report.time["uncertainty_ms"])
 
 The report gives how the clocks were lined up, the residual and a 95 % statistical uncertainty measured in that take, how far the centre of pressure lay from the rod tip, and what was not measured. The same numbers sit in the file's `MOVETRICS_MERGE` parameters, so the file carries its own evidence. [Full method, limits and the plate convention](../../reference/25-motion-capture/).
 
-**Tested on:** synthetic takes (any plate turn, camera rates of 100 to 250 Hz, two plates, clock drift, metre files) and 23 real C3D files from other makers' systems, which keep their markers, analog channels and plates unchanged. Not yet with a real FDT next to a camera system, and not yet opened in Visual3D or OpenSim by us.
+## Before you rely on it
+
+The merge is tested on synthetic takes (any plate turn, camera rates of 100 to 250 Hz, two plates, clock drift, metre files) and on 23 real C3D files from other makers' systems, which keep their markers, analog channels and plates unchanged. It has not yet been run with a real FDT next to a camera system, and merged files have not yet been checked in Visual3D or OpenSim. So:
+
+- Look at the first merged file of a new lab setup in your own analysis software: the force vector should rise from the plate under the foot.
+- The plate's position and the vertical force are checked by the rod taps in every take. The directions of the horizontal forces follow from the plate's documented convention and are not yet confirmed on a real plate; if your analysis uses them, push the rod into each plate at a slant in the take that saves your setup, and the report tests them.
