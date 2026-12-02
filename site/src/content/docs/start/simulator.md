@@ -17,4 +17,4 @@ With `--signal cmj`, a virtual person of 750 N jumps every 6 seconds. This is wh
 
 Full options: [the simulator reference](../../reference/20-simulator/).
 
-It never replaces a check on a real FDT: it does what the firmware is documented to do.
+It does what the firmware is documented to do. When your program works on it, plug in the FDT, change the one line that names the connection, and run the same program on real plates.

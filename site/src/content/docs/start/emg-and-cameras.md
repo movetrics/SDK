@@ -20,7 +20,7 @@ With two FDTs, run the script once for each with `--device A` and `--device B`; 
 
 From a web page or MATLAB, the streams are the same. A page that reads the FDT in the browser cannot publish LSL itself, so it sends its samples with `LslRelay` (TypeScript) to `movetrics-fdt lsl-relay` on the same computer (`pip install "movetrics-fdt[relay] @ git+https://github.com/movetrics/sdk#subdirectory=python"`). In MATLAB, `movetrics.LslBridge` publishes them with [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab): `bridge.push(fdt.read(0.05))` in a loop. [Relay and MATLAB details](../../reference/22-lsl-and-sync/).
 
-Next to Noraxon EMG: Noraxon's own bridge, [Noraxon-LSL](https://github.com/Noraxon/Noraxon-LSL), publishes the EMG channels of its myoRESEARCH software to LSL from the MR computer. Tick them in LabRecorder next to the FDT's streams. The steps are in the [reference](../../reference/22-lsl-and-sync/); this has not been run with Noraxon hardware yet.
+Next to Noraxon EMG: Noraxon's own bridge, [Noraxon-LSL](https://github.com/Noraxon/Noraxon-LSL), publishes the EMG channels of its myoRESEARCH software to LSL from the MR computer. Tick them in LabRecorder next to the FDT's streams. The steps are in the [reference](../../reference/22-lsl-and-sync/) (with Noraxon hardware: not yet measured).
 
 Each sample's time is the FDT's own stamp mapped onto the LSL clock with a fitted offset and drift, so USB delivery jitter (up to 16 ms) does not enter the data. Alignment between devices is as good as LSL's own clock sync between computers, typically about a millisecond on one machine or a local network. [Details](../../reference/22-lsl-and-sync/).
 
@@ -32,7 +32,7 @@ With NOKOV's XINGYING motion capture, `movetrics-fdt nokov-record` writes an FDT
 
 For sample-level alignment the FDT can send a pulse train on SYNC OUT to your EMG system's trigger input, or start when a pulse arrives on SYNC IN. Every edge is reported with its exact FDT time, and `movetrics_fdt.sync.align()` gives offset, drift and residual from the two lists of edge times. Because edges and forces share the FDT's clock, the delay between the FDT and your computer drops out. Record with the FDT's low-pass off when milliseconds matter (`set_rate(rate, 0)`): a filter's delay stays in the forces.
 
-This uses the FDT's sync modes, which need firmware with the sync jack. The host side and a simulator are ready; the timing has not yet been measured on real FDTs. Ask us before you plan a study on it.
+This uses the FDT's sync modes, on FDTs with the sync jack. Your program asks the FDT whether it has them (`get_sync_mode()` returns `None` when it does not), so it never has to guess from a version number. The clients and the simulator implement every mode, and `align()` reports its residual and every missed edge, so each recording shows how well it lined up. Edge timing on a real FDT: not yet measured. When a study's timing depends on it, record one test session first and read the residual.
 
 ## Through the analog outputs
 
@@ -47,6 +47,6 @@ Three things to know before you use them in a study: they update at most 500 tim
 
 ## Two FDTs as one four-plate system
 
-FDT A sends the pulse train, FDT B listens on SYNC IN; `movetrics_fdt.sync.merge()` puts B's plates 3 and 4 onto A's clock. Simulated today, same status as above.
+A cable from FDT A's SYNC OUT to FDT B's SYNC IN. FDT A sends the pulse train, FDT B reports each pulse; `movetrics_fdt.sync.merge()` puts B's plates 3 and 4 onto A's clock and returns the residual. [The steps](../../reference/22-lsl-and-sync/). Simulated (two simulated FDTs, B's clock 40 ppm fast: every pulse matched, offset within 1 ms).
 
-**Tested on:** LSL end to end with a real LSL inlet and the simulator, from Python, from the TypeScript client through the relay, and from the MATLAB toolbox in GNU Octave; alignment and merging on simulated clocks. Not yet with a real FDT and LabRecorder, from a browser, or in MATLAB itself.
+**Tested on:** LSL end to end with a real LSL inlet and the simulator, from Python, from the TypeScript client through the relay, and from the MATLAB toolbox in GNU Octave; alignment and merging on simulated clocks (simulated). The Python client that feeds the LSL bridge streamed from a real FDT without a lost sample (measured). A session with a real FDT in LabRecorder, from a browser, or in MATLAB itself: not yet measured.

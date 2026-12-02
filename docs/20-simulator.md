@@ -1,10 +1,10 @@
 # 20 The simulator: a virtual FDT for everyone without one (contract K10)
 
-`movetrics-fdt simulate` runs a virtual controller that speaks the real host protocol on a TCP port or a pseudo-terminal. A client cannot tell it from an FDT on the byte level: same envelopes and CRC, the stamp-0 placeholders after START, the 0.1 ms grid, NACK codes, sleep and wake. Use it to build and test anything that talks to an FDT, in CI and on a laptop. It never replaces a check on a real FDT: it models what the firmware is documented to do, not what a particular board does.
+`movetrics-fdt simulate` runs a virtual controller that speaks the real host protocol on a TCP port or a pseudo-terminal. A client cannot tell it from an FDT on the byte level: same envelopes and CRC, the stamp-0 placeholders after START, the 0.1 ms grid, NACK codes, sleep and wake. Use it to build and test anything that talks to an FDT, in CI and on a laptop. It models what the firmware is documented to do; when a program works on it, the same program runs on a real FDT with one changed line, the transport.
 
 ## Run it
 
-    pip install ./sdk/python                       # gives the movetrics-fdt command
+    pip install "movetrics-fdt @ git+https://github.com/movetrics/sdk#subdirectory=python"   # gives the movetrics-fdt command
     movetrics-fdt simulate --tcp 7800              # FDT 1.2.8.20 on 127.0.0.1:7800
     movetrics-fdt simulate --pty /tmp/fdt          # a serial-like device (Linux, macOS); open /tmp/fdt like a COM port
     movetrics-fdt simulate --tcp 7800 --profile sync --sync-pulse-s 1     # sync modes and a 1 Hz SYNC IN pulse

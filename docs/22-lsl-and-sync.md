@@ -1,6 +1,6 @@
 # 22 Recording next to EMG, cameras and a second FDT: LSL and sync helpers
 
-Two routes put FDT data on one time base with other devices. **LSL** (Lab Streaming Layer) needs no cable: LabRecorder records the FDT and any LSL device (EMG, EEG, eye tracking, PLUX OpenSignals, Noraxon's LSL bridge) into one XDF file, aligned to within the clock-mapping error below. **Sync pulses** need a cable to the FDT's SYNC IN or SYNC OUT and give sample-level alignment: the FDT stamps each edge on the clock that stamps the forces, so edge and forces stay lined up however late the data reach the computer. They depend on the sync modes in development (the firmware team): the host side runs against the simulator, and the edge timing has not yet been measured on an FDT.
+Two routes put FDT data on one time base with other devices. **LSL** (Lab Streaming Layer) needs no cable: LabRecorder records the FDT and any LSL device (EMG, EEG, eye tracking, PLUX OpenSignals, Noraxon's LSL bridge) into one XDF file, aligned to within the clock-mapping error below. **Sync pulses** need a cable to the FDT's SYNC IN or SYNC OUT and give sample-level alignment: the FDT stamps each edge on the clock that stamps the forces, so edge and forces stay lined up however late the data reach the computer. They use the FDT's sync modes, which a host asks the FDT for (`get_sync_mode()`): every client and the simulator implement them, and a real FDT with the sync jack answers the probe (measured); edge timing on an FDT is not yet measured.
 
 With NOKOV's XINGYING motion capture, `movetrics-fdt nokov-record` cuts an FDT file for every XINGYING take from XINGYING's own start and stop messages, mapped onto the FDT clock with the clock map below (chapter 24).
 
@@ -25,7 +25,7 @@ async def main():
 asyncio.run(main())
 ```
 
-The package is installed from GitHub (it is not on PyPI). The `lsl` extra brings pylsl, whose wheel carries liblsl for Windows, macOS and Linux:
+The package installs straight from GitHub. The `lsl` extra brings pylsl, whose wheel carries liblsl for Windows, macOS and Linux:
 
 ```sh
 pip install "movetrics-fdt[lsl,serial] @ git+https://github.com/movetrics/sdk#subdirectory=python"
@@ -40,9 +40,9 @@ The full script is `examples/python/lsl_stream.py`; with `--simulate` it runs ag
 
 Source ids are fixed (`movetrics-fdt-plate1`, …) so LabRecorder reconnects after a restart. With more than one FDT on the network, give each bridge a label: `LslBridge(2000, device="B")` publishes `Movetrics FDT B plate 1`, … with source ids `movetrics-fdt-B-plate1`, …, and writes the label into each plate stream's description; the example takes `--device B`. The SDK does not read the FDT's serial number, so the label is yours to choose. Without one, two FDTs publish the same names and ids, and LabRecorder cannot tell them apart. `close()` takes the streams off the network.
 
-**Timing**: each sample's LSL stamp is the FDT stamp mapped onto LSL's clock by a line (offset and drift) fitted through the least-delayed frame of each second, so USB delivery jitter (up to 16 ms with the FT232R) does not enter the time base. Measured in the SDK tests (simulated arrival jitter 0 to 16 ms): stamps spaced at the FDT period within 0.2 ms after a 3 s warm-up; in the FDT repo's simulation (50 ppm drift, 60 s at 2,000 Hz) within 0.3 ms of the truth. What the mapping cannot remove is the constant part of the delay, because it aligns by arrival times: mostly the frame latency (10.4 to 14.5 ms by stream rate, [05-measurement-stream.md](05-measurement-stream.md) section 4.8), plus the shortest USB delay and, while the low-pass is on, the filter's delay. `latency_s` subtracts a measured value; a trigger recorded on SYNC IN removes it too (section "What a sync edge corrects" below). Gaps stay gaps (LSL carries a stamp per sample) and are announced on the marker stream. Not yet run with a real FDT and LabRecorder.
+**Timing**: each sample's LSL stamp is the FDT stamp mapped onto LSL's clock by a line (offset and drift) fitted through the least-delayed frame of each second, so USB delivery jitter (up to 16 ms with the FT232R) does not enter the time base. Measured in the SDK tests (simulated arrival jitter 0 to 16 ms): stamps spaced at the FDT period within 0.2 ms after a 3 s warm-up; in a longer simulation (50 ppm drift, 60 s at 2,000 Hz) within 0.3 ms of the truth. What the mapping cannot remove is the constant part of the delay, because it aligns by arrival times: mostly the frame latency (10.4 to 14.5 ms by stream rate, [05-measurement-stream.md](05-measurement-stream.md) section 4.8), plus the shortest USB delay and, while the low-pass is on, the filter's delay. `latency_s` subtracts a measured value; a trigger recorded on SYNC IN removes it too (section "What a sync edge corrects" below). Gaps stay gaps (LSL carries a stamp per sample) and are announced on the marker stream. Not yet run with a real FDT and LabRecorder.
 
-This replaces the earlier streamer of the FDT tool for SDK users: same clock method, the shared vocabulary instead of wire signs, and the 30 mm term in the CoP.
+The samples the bridge publishes come from the Python client, which streamed from a real FDT at 2,000 frames per second per plate without a lost sample (measured).
 
 ### Clock mapping, exactly
 
@@ -109,7 +109,7 @@ Noraxon publishes an LSL bridge for its myoRESEARCH (MR) software: [Noraxon-LSL]
 2. On the MR computer, start Noraxon-LSL as its README describes. On the same computer or another one on the network, start an FDT bridge: `python examples/python/lsl_stream.py --port COM3`, the MATLAB bridge or the relay.
 3. In LabRecorder, tick the Noraxon streams and `Movetrics FDT plate 1`, `plate 2` and `markers`, and record.
 
-Each device keeps its own clock on the LSL time base: the FDT's mapped stamps and Noraxon's sensor-clock stamps, aligned by LSL's clock synchronisation between computers. Noraxon-LSL's `Markers` streams carry numbers (MR switch channels), not text. This section follows Noraxon-LSL's code and README as published on 16 Nov 2026; it has not been run with MR or Noraxon hardware and is not an integration tested or endorsed by Noraxon.
+Each device keeps its own clock on the LSL time base: the FDT's mapped stamps and Noraxon's sensor-clock stamps, aligned by LSL's clock synchronisation between computers. Noraxon-LSL's `Markers` streams carry numbers (MR switch channels), not text. This section follows Noraxon-LSL's code and README as published on 16 Nov 2026 (with MR or Noraxon hardware: not yet measured). Noraxon has not tested or endorsed this combination.
 
 ## What a sync edge corrects, and what it cannot
 
@@ -129,4 +129,4 @@ The analog outputs carry no edge today: SYNC OUT copies SYNC IN within microseco
 - `ClockMap`: FDT time to host time, used by the LSL bridge and the relay; usable on its own for any host clock.
 - `edge_times(items, "sync_in_rise")`: the times of one kind of event.
 
-Wiring and the modes to set on each FDT will be published here once they have been measured on real FDTs. Until then everything in this section is simulated.
+**Two FDTs as one, step by step.** A cable from FDT A's SYNC OUT to FDT B's SYNC IN. On A, `set_sync_mode(SyncMode.PULSE_TRAIN | SyncMode.EVENT_FRAMES)` (a pulse every second by default, each one reported as `sync_out_rise`); on B, `set_sync_mode(SyncMode.EVENT_FRAMES)` (each pulse reported as `sync_in_rise`). Set both with the stream stopped, start both streams, record both, and call `merge(a_items, b_items)`. Check the returned alignment: a residual above half a sample period means the pulses were not seen cleanly. Everything in this section is simulated; with two real FDTs it is not yet measured.

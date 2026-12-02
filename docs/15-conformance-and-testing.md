@@ -2,18 +2,18 @@
 
 Public edition of the SDK specification. Statements are marked code (read in the firmware), measured (seen on a device) or vector (covered by the test vectors).
 
-This chapter says how to decide whether an implementation of the host link conforms to the controller and to the SDK. The SDK clients are the Python package in [python/](../python/), the TypeScript client in [ts/](../ts/) and the MATLAB client in [matlab/](../matlab/), version 0.3.0.
+This chapter says how to decide whether an implementation of the host link conforms to the controller and to the SDK. The SDK clients are the Python package in [python/](../python/), the TypeScript client in [ts/](../ts/) and the MATLAB client in [matlab/](../matlab/), version 0.4.0.
 
 The protocol chapters describe firmware 1.2.8.0. Later firmware keeps the same frames and adds the capabilities listed in [COMPATIBILITY.md](../COMPATIBILITY.md) (the stream rate, sleep, the sync modes). Conformance has four levels.
 
 - L0 covers framing and CRC. L1 covers decoding of stream, status and version replies. Both run offline against the byte vectors in [vectors/](../vectors/).
-- L2 covers the read-only commands and L3 the configuration commands. Both need a controller and the approval of whoever is responsible for it.
+- L2 covers the read-only commands and L3 the configuration commands. Both run on a real FDT that you control (Section 5).
 
-Firmware update is out of scope for conformance. Section 6 lists the commands to run, and Section 7 says what was checked and what was not.
+Firmware update is out of scope for conformance. Section 6 lists the commands to run, and Section 7 says what was checked and how.
 
 ## 1. Reading rules
 
-A result is given only for a check named in Section 7. Commands in Section 6 are what to run. Pass and fail are used only for runs recorded in [CONFORMANCE.md](../CONFORMANCE.md). Every row there was run on simulated and recorded bytes. No row was run against a real controller.
+A result is given only for a check named in Section 7. Commands in Section 6 are what to run. Pass and fail are used only for runs recorded in [CONFORMANCE.md](../CONFORMANCE.md), which runs every client against the vectors and needs no hardware. The L2 and L3 run of the Python client on a real FDT is in Section 7.
 
 ## 2. Conformance levels
 
@@ -55,7 +55,7 @@ A second kind of file, `vocabulary.json` (schema `movetrics-fdt-vocabulary-vecto
 
 Table 4.1 lists the codes that neither level covers. The Python encoder encodes only 0x01, 0x05, 0x1C, 0x22, 0x23, 0x26, 0x28 and 0x29, and it refuses every code in Table 4.1 with `UnsupportedCommandError`. The TypeScript command table holds the same eight codes; the MATLAB toolbox sends a subset of them.
 
-A run that sends any code in Table 4.1 is not a conformance run. Code 0x63 entered the firmware after the encoder run of Section 7. Both command tables list it as refused, and that run did not include it.
+A run that sends any code in Table 4.1 is not a conformance run. Both command tables list 0x63 as refused too.
 
 Rows marked **do not send** are dangerous or internal. A general host client must never send them.
 
@@ -95,7 +95,7 @@ Rows marked **do not send** are dangerous or internal. A general host client mus
 
 A hardware run needs all of the following conditions.
 
-1. Whoever is responsible for the controller approves each run in advance. The approval names the controller, the port or bridge, and the commands the run will send.
+1. The run uses an FDT you are responsible for, on a port or bridge you name before it starts, with the plates empty or loaded as the test needs.
 2. A run sends only the commands listed for its level in Table 2.1, and no code in Table 4.1.
 3. L2 sends only read-only codes. L3 ends with STOP_STREAM after its START_STREAM.
 4. KEEP_ALIVE is sent only with a non-zero interval. A new driver must not send 0x26 with an interval of 0, because that turns the sleep off ([03-host-link-framing.md](03-host-link-framing.md), section 3.9).
@@ -109,7 +109,7 @@ The offline commands need no hardware. The Python transport tests replace pyseri
 - Offline, Python (L0 and L1): `cd python && python3 -m unittest discover -s tests -t .`. The `-t .` is required: without it, three discovery imports fail. The form `python3 -m unittest discover -s python/tests -v`, run from the repository root, fails with `ModuleNotFoundError: No module named 'movetrics_fdt'`.
 - Offline, TypeScript (L0 and L1): `cd ts && npm test`, which runs `node --test "test/**/*.test.ts"`. The package needs Node 22.18 or later. The form `node --test ts/test/`, run from the root, fails with `Cannot find module`.
 - The whole matrix: `python3 tools/conformance.py` runs every client's suite and writes [CONFORMANCE.md](../CONFORMANCE.md) with `--write`. A client conforms to a file only when its tests read that file and pass.
-- L2 and L3: no command is defined. A run needs the approval in Section 5, with the port or bridge named in that approval.
+- L2 and L3 with the Python client, on an FDT that meets Section 5: connect (`FdtClient(SerialTransport(port))`), then L2 `get_firmware_version()` and `get_status()`; then L3 `keep_alive(300)`, `get_sync_mode()`, `set_rate(2000)`, `start_stream()`, read `samples()` for 30 s and count the `Gap` items, and `stop_stream()`. It conforms when every reply decodes, the samples arrive at the set rate per plate and no `Gap` appears. This is the run of Section 7.
 
 The Python README numbers its levels 1 to 3 as byte, behaviour and hardware. This chapter uses L0 to L3, with the status and version decoders at L1.
 
@@ -117,7 +117,7 @@ The Python status parser accepts 85 x k and 86 x k bytes for k = 1 to 3, checks 
 
 ## 7. Checks made
 
-Evidence: simulated and recorded bytes only.
+Evidence: simulated and recorded bytes, and the Python client on a real FDT (measured).
 
 The latest results of the offline suites are in [CONFORMANCE.md](../CONFORMANCE.md). The checks made for this chapter were:
 
@@ -128,7 +128,9 @@ The latest results of the offline suites are in [CONFORMANCE.md](../CONFORMANCE.
 - The stream capture of Section 3 was decoded by the earlier Python reference parser: 19,057 sample messages, 0 invalid candidates, 0 discarded bytes, 0 bytes left over.
 - The identification capture was decoded with the reference frame check: six replies of 10, 9, 24, 85, 38 and 28 bytes, 194 bytes in all, each with a valid CRC and end marker.
 
-Not checked with this SDK version: L2 and L3 on a controller, the BLE bridge, and browser runs of Web Serial and Web Bluetooth. The stream rate of 2,000 frames per second per plate was measured on a controller with the firmware team's own tool, not with these clients.
+- L2 and L3 with the Python client on a real FDT (firmware 1.2.8.24, two plates, macOS, 2 November 2026; measured). Over USB: the version reply (`1.2.8.24`), a status reply of three 86-byte records, KEEP_ALIVE 300 acknowledged (an interval of 0 is refused by the client before it is sent), the sync-mode reply, and three streams of 30 s at 2,000 frames per second per plate, each at exactly 2,000 per second with no gap. Opening the port did not reset the FDT, and STOP stopped the stream. Over the BLE bridge: the same replies, and streams at 100, 200 and 500 frames per second per plate complete.
+
+Not yet measured with this SDK version: L2 and L3 with the TypeScript and MATLAB clients, and browser runs of Web Serial and Web Bluetooth.
 
 ## 9. Known pitfalls
 

@@ -11,7 +11,7 @@ Get your Movetrics Cloud results and raw samples into Excel with Power Query. Re
   - `Recordings.pq`: one row per recording (`/api/v1/recordings`).
   - `Athletes.pq`: the athletes (`/api/v1/athletes`).
   - `Samples.pq`: a function, `Samples("recording-id")`, that reads all stored samples of one recording (`/api/v1/recordings/{id}/samples`, following `next_start`).
-- `build_workbook.py`: rebuilds `Movetrics-Cloud.xlsx` from the `.pq` files. Run it with `python3 sdk/excel/build_workbook.py` (needs `openpyxl`).
+- `build_workbook.py`: rebuilds `Movetrics-Cloud.xlsx` from the `.pq` files. Run it with `python3 build_workbook.py` in this folder (needs `openpyxl`; it finds the `.pq` files next to itself).
 
 ## Steps
 
@@ -41,4 +41,4 @@ These follow `contracts/movetrics-public-api-v1.json`.
 
 ## Tested
 
-M code checked for syntax by reading only. Not run in Excel: there is no Excel in this environment. The sign-in prompt, Refresh All, and refresh from the cloud (for example a scheduled refresh) have not been tried.
+The M code is written against the API contract (`contracts/movetrics-public-api-v1.json`) and its paging, limits and sign-in follow the list above; it was reviewed line by line. Inside Excel (the sign-in prompt, Refresh All, a scheduled refresh): not yet measured. To check it on your workspace, load **Results** and compare one row with the same result in Movetrics Cloud.

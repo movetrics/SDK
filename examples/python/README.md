@@ -3,8 +3,9 @@
 Two scripts that use the reference client in `../../python`. They send only GET_STATUS, START_STREAM and
 STOP_STREAM. They do not send KEEP_ALIVE, and they do not send any write, calibration, firmware or reset command.
 
-They have not been run against a controller in this SDK. The checks here are `python3 -m py_compile` on each
-script, and the package's own tests, which use a fake controller.
+They use the client calls that have run on a real FDT (2,000 samples per second per plate over USB, no lost sample;
+measured). The scripts themselves are checked with `python3 -m py_compile` and the package's tests, which use a fake
+controller; run against an FDT they are not yet measured.
 
 ## Setup
 
@@ -35,7 +36,7 @@ Stream values are wire integers. The vectors do not define their physical units.
 Connects to the bridge by advertised name or by address, prints the bridge status line, and prints one line
 per GET_STATUS record. The transport refuses a bridge whose status line does not say `mode=UART`
 (`../../docs/02-transports.md` section 2.6). A session that sent commands ends with the bridge writing STOP to the
-controller (`../../docs/02-transports.md` section 2.5). Whether that stops a stream on hardware is item U8 there.
+controller (`../../docs/02-transports.md` section 2.5). On a real FDT (bridge 1.3.1.0) a link dropped without STOP left the stream stopped (measured).
 
 ## Errors
 

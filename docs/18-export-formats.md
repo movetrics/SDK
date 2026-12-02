@@ -10,7 +10,7 @@ An F1-3D plate is 35 cm by 60 cm (owner, 26 Oct 2026). A double-platform system 
 
 | Quantity | Unit | Direction | Status |
 |---|---|---|---|
-| Fx, Fy, Fz | N | Fz vertical, positive when loaded. Fx along the 35 cm side, Fy along the 60 cm side | owner (14 Oct 2026); direction of Fx and Fy relative to the room is not stated by the maker |
+| Fx, Fy, Fz | N | Fz vertical, positive when loaded. Fx along the 35 cm side, Fy along the 60 cm side | owner (14 Oct 2026); which way +x and +y point relative to the cable connector is shown by one horizontal push ([25-motion-capture.md](25-motion-capture.md), section 25.4) |
 | Mx, My, Mz | N·m | Moments about a point 30 mm below the centre of the top surface | inferred (fit, 0.28 mm rms) and stated by the C3D ORIGIN z = -30 mm |
 | CoP x, y | m | Plate CoP from the centre of that plate; combined CoP from the midpoint between the two plates | measured (14 Oct export) |
 

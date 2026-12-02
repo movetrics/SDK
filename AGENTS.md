@@ -5,7 +5,7 @@ Context for AI coding agents (Claude Code, Cursor, Copilot, ChatGPT, Codex and o
 ## 1. What you are working with
 
 - **F1-3D force plate**: measures the force a person applies to the ground. Per plate and per sample: three forces `fx fy fz` (N), three moments `mx my mz` (N·m), and the centre of pressure `cop_x cop_y` (m), the point under the feet where the force acts.
-- **FDT** (Force Data Terminal): the box one or two plates connect to. It sends one 24-byte frame per plate per sample to a host over USB-C (a serial port) or Bluetooth (through an ESP32-S3 bridge). Default 1,000 samples per second per plate from firmware 1.2.8.8 (500 before); the host can set 50 to 2,000.
+- **FDT** (Force Data Terminal): the box the plates connect to. It sends one 24-byte frame per plate per sample to a host over USB-C (a serial port) or Bluetooth (through an ESP32-S3 bridge). Default 1,000 samples per second per plate from firmware 1.2.8.8 (500 before); the host can set 50 to 2,000.
 - **Movetrics Studio**: the desktop recorder. It exports CSV and C3D files. The SDK reads both.
 - **Movetrics Cloud**: stores recordings and computes results (jump height and others) with the Movetrics engine. Read-only HTTP API at `https://beta.movetrics.com/api/v1`, personal access token in `MOVETRICS_TOKEN`. Every result names its `method` and `method_version`.
 - **This SDK**: the protocol specification (`docs/`), shared test vectors (`vectors/`), clients in Python (`python/`), TypeScript (`ts/`) and MATLAB (`matlab/`), Excel Power Query (`excel/`), examples (`examples/`), contracts (`contracts/`) and the docs site (`site/`). Apache 2.0.
@@ -20,9 +20,9 @@ Context for AI coding agents (Claude Code, Cursor, Copilot, ChatGPT, Codex and o
 | Files for other tools | `write_csv`, `write_c3d`, `write_mot` | `docs/21-writing-files.md` |
 | Recording next to EMG, EEG or cameras | Lab Streaming Layer: `LslBridge` (Python), `movetrics.LslBridge` (MATLAB), `LslRelay` with `movetrics-fdt lsl-relay` (a web page); the sync modes, `sync.align` | `docs/22-lsl-and-sync.md`, `examples/python/lsl_stream.py`, `matlab/examples/lsl_stream.m` |
 | Voltages recorded from the FDT's analog outputs | `movetrics_fdt.analog.to_vocabulary` | `docs/23-analog-outputs.md` |
-| NOKOV XINGYING motion capture | `movetrics-fdt nokov-record` (a file per XINGYING take, cut in FDT time), `nokov-control` (start and stop XINGYING), `nokov-analog-setup` (the analog outputs as a XINGYING plate); `movetrics_fdt.nokov`; XINGYING's own stream through NOKOV's library, experimental: `movetrics_fdt.nokov_sdk`, `nokov-stream` | `docs/24-nokov.md` |
+| NOKOV XINGYING motion capture | `movetrics-fdt nokov-record` (a file per XINGYING take, cut in FDT time), `nokov-control` (start and stop XINGYING), `nokov-analog-setup` (the analog outputs as a XINGYING plate); `movetrics_fdt.nokov`; XINGYING's own stream through NOKOV's library: `movetrics_fdt.nokov_sdk`, `nokov-stream` | `docs/24-nokov.md` |
 | The plates in a camera system's C3D (NOKOV, OptiTrack, Qualisys, Vicon) | `movetrics-fdt merge-c3d camera.c3d fdt.c3d`, `movetrics_fdt.mocap.merge_c3d`: one file, markers untouched, plates as TYPE-2 force platforms, a report with the verdict, the time method and its uncertainty | `docs/25-motion-capture.md` |
-| A client in another language | the specification and the vectors | the firmware, `vectors/README.md` |
+| A client in another language | the specification and the vectors | `docs/03-host-link-framing.md`, `docs/05-measurement-stream.md`, `docs/19-vocabulary-and-units.md`, `vectors/README.md`, the simulator (`docs/20-simulator.md`) |
 
 If the user has no FDT, or you cannot reach one, **build against the simulator**. It speaks the real protocol:
 
@@ -85,7 +85,7 @@ Start-on-trigger, SYNC OUT and event frames (`Event` items: `sync_in_rise`, `syn
 - **CSV** (`write_csv`): one row per sample time, columns from `wide_columns()`, plus `name.csv.json` beside it with units, gaps, events and the source. Keep the JSON with the CSV.
 - **C3D** (`write_c3d`): force platform type 2, moments moved to the plate surface, ORIGIN (0, 0, 0), N·mm, as Visual3D, OpenSim (ezc3d) and Mokka expect. Read back with ezc3d, the CoP lands within 0.3 mm rms of Studio's CSV (measured).
 - **OpenSim .mot** (`write_mot`): external loads in OpenSim's axes (y up). Map plates to bodies in OpenSim's ExternalLoads file.
-- **A camera system's C3D with the plates added** (`movetrics-fdt merge-c3d`): the camera's markers untouched, each plate a TYPE-2 platform placed from corner markers, the clocks lined up by SYNC IN edges, rod taps or XINGYING's trigger. Its verdict (`PASS`, `PASS_WITH_WARNINGS`, `REJECTED`) and its time uncertainty are measured in that take only; pass them on to the user as they are. Not yet run with a real FDT next to a camera system.
+- **A camera system's C3D with the plates added** (`movetrics-fdt merge-c3d`): the camera's markers untouched, each plate a TYPE-2 platform placed from corner markers, the clocks lined up by SYNC IN edges, rod taps or XINGYING's trigger. Its verdict (`PASS`, `PASS_WITH_WARNINGS`, `REJECTED`) and its time uncertainty are measured in that take only; pass them on to the user as they are. The merge is tested on synthetic takes and real camera files; with a real FDT next to a camera system it is not yet measured, so suggest opening the first merged file of a new setup in the user's analysis software.
 - Studio's own C3D puts the plate origin 30 mm below the surface; a standard reader then misplaces the CoP by 26 to 51 mm (measured). Prefer Studio's CSV, or re-write through this SDK.
 
 ## 8. Testing what you build
@@ -102,7 +102,7 @@ For the user's program: test it against the simulator with `--drop-every 500` (g
 
 ## 9. How to report back to the user
 
-Say what you ran and on what: **measured** (a real FDT or a real recording), **simulated** (the simulator), or **not yet run**. A program that worked on the simulator has not been tested on hardware; say so and give the one-line change for the real device. Do not write "validated", "certified", "clinically accurate" or "research grade".
+Say what you ran and on what: **measured** (a real FDT or a real recording), **simulated** (the simulator), or **not yet run**. A program that worked on the simulator is tested on the simulator: say exactly that, and give the one-line change for the real device. The simulator speaks the FDT's protocol byte for byte; ask the user to run the program once on the real FDT and report what they saw. Do not write "validated", "certified", "clinically accurate" or "research grade".
 
 ## 10. Where to look
 

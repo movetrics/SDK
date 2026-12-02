@@ -21,7 +21,7 @@ On an F1-3D S plate, which has one Fx and one Fy load cell, Mz (A4, A12) is not 
 
 ## 23.2 Signs
 
-Fz is positive for a load pressing on the plate. The other channels carry the sign of the same value in the FDT's digital frame (the wire signs of chapter 05). Studio, and therefore the shared vocabulary (chapter 19), shows Fy and Mx with the opposite sign, so **A3, A5, A11 and A13 are the reverse of `fy` and `mx`**. `movetrics_fdt.analog.to_vocabulary()` flips them. The maker's sheet does not state the sign or origin of the CoP outputs; check them with a known off-centre load before relying on them.
+Fz is positive for a load pressing on the plate. The other channels carry the sign of the same value in the FDT's digital frame (the wire signs of chapter 05). Studio, and therefore the shared vocabulary (chapter 19), shows Fy and Mx with the opposite sign, so **A3, A5, A11 and A13 are the reverse of `fy` and `mx`**. `movetrics_fdt.analog.to_vocabulary()` flips them. Before you rely on the CoP outputs, check their sign and origin once with a known off-centre load, or compute the CoP from the forces and moments, which is also finer (23.3).
 
 ## 23.3 What the voltages can and cannot give you
 
@@ -46,7 +46,7 @@ An analog output shows each force a little after it happened. The delay has four
 
 At Studio's settings (1,000 frames/s, 50 Hz) a force therefore reaches the outputs about 16 to 19 ms after it happened. With the low-pass off it is about 11 to 13 ms at 1,000 frames/s and 13 to 15 ms at 500.
 
-**Why a trigger does not remove the delay today.** In a lab the FDT is not the source of the sync: the recording system sends a trigger, and the FDT receives it on SYNC IN. Today the trigger does not travel with the analog forces. SYNC OUT copies SYNC IN within microseconds, and nothing of SYNC IN reaches the analog outputs. So the trigger marks when the recording started, on your system's own clock, but it says nothing about the delay inside the force channels. Line the recording up on the trigger, and the forces still sit 11 to 19 ms late against your system's other signals.
+**What a trigger corrects on the analog outputs today.** In a lab the FDT is not the source of the sync: the recording system sends a trigger, and the FDT receives it on SYNC IN. Today the trigger does not travel with the analog forces. SYNC OUT copies SYNC IN within microseconds, and nothing of SYNC IN reaches the analog outputs. So the trigger marks when the recording started, on your system's own clock, but it says nothing about the delay inside the force channels. Line the recording up on the trigger, and the forces still sit 11 to 19 ms late against your system's other signals.
 
 **What to do today.**
 
@@ -71,4 +71,4 @@ Together they remove the delay that comes after the point where the trigger join
 
 The scale, channel order and clipping hold for firmware 1.2.8.21 and later with analog outputs (code, read in the 1.2.8.22 source on 28 Oct 2026; the maker's sheet names 1.2.8.22, the firmware it was measured on). 1.2.8.22 adds the zero trim of section 23.5, which fits one unit only. **Before 1.2.8.21**, which includes the released 1.2.8.2, the moment outputs of a double plate were 100 times too large (full scale 7.2 N·m) and values past full scale wrapped around to the other sign; ask the FDT for its version (GET_FW_VERSION) before you rely on the moment channels. ANALOG_ENABLE (0x34) switches the outputs on or off (chapter 04); they are on by default. The digital-only FDT variant has no analog board.
 
-Status: maker's document plus one metered unit (measured, 27 October 2026). Not checked by this SDK on hardware.
+How it was checked: the hardware maker's document, and one unit metered against the digital values (measured, 27 October 2026). `movetrics_fdt.analog` applies this scale; its tests check it against the contract file.

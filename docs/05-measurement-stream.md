@@ -4,10 +4,10 @@ Public edition of the SDK specification. Statements are marked code (read in the
 
 This chapter specifies the 24-byte measurement frame that the controller sends for each detected plate while a stream runs, at firmware 1.2.8.0. It gives the byte layout, what the six integers are computed from, how the rate, the pacing and the host port of the frames are chosen, how the stamp is formed, and how a host tells start-up placeholders, stale frames and stalls from measurements.
 
-The pacing, the stamps and the pad sampling of 1.2.8.0 have not been run on hardware. They are code and simulation only, and not yet measured on a device (Section 4.8).
+The frame, the rate and the stamp grid run on real FDTs: with the SDK's Python client, firmware 1.2.8.24 streamed two plates at 2,000 frames per second over three runs of 30 s, the stamps advancing at exactly 2,000 per second per plate with no gap (measured, 2 November 2026). The pad sampling and the frame latency of Section 4.8 are code and simulation (not yet measured on a device).
 
 
-This chapter does not define the request and reply envelope or its CRC. They are in [03-host-link-framing.md](03-host-link-framing.md). It does not cover the status and health records, which are in [06-status-health-versions.md](06-status-health-versions.md). The quality rules for the forces are outside the host protocol. No source names a physical unit for the integers, and this chapter assigns none.
+This chapter does not define the request and reply envelope or its CRC. They are in [03-host-link-framing.md](03-host-link-framing.md). It does not cover the status and health records, which are in [06-status-health-versions.md](06-status-health-versions.md). The quality rules for the forces are outside the host protocol. The integers are newtons and newton-metres (Section 3.3).
 
 ## 1. Scope and reading rules
 
@@ -88,7 +88,7 @@ The reading path saturates. The output casts do not. A force or moment outside t
 
 ### 3.3 Units
 
-No source names a unit for the force or moment integers. The scaling constants 98 and 100000 have no comment in the code. An earlier Python reference states that its units remain not yet measured. This chapter assigns no unit and treats the integers as counts of the controller's scaling.
+The force integers are newtons and the moment integers newton-metres, one unit per count. Movetrics states these units ([18-export-formats.md](18-export-formats.md), section 1), and the hardware maker's scale for the analog outputs, which are made from these same integers, is given in newtons and newton-metres per volt ([23-analog-outputs.md](23-analog-outputs.md)). The scaling constants 98 and 100000 in the code carry no comment. [19-vocabulary-and-units.md](19-vocabulary-and-units.md) gives the names, units and signs every client uses.
 
 ## 4. Rate, pacing and port selection
 
@@ -102,7 +102,7 @@ The filter runs once per outgoing host frame of the plate, which is 500 frames p
 
 ### 4.2 Frames on one grid, and the backlog cap
 
-Evidence: code. Not run on hardware.
+Evidence: code. The grid runs on real FDTs: at 2,000 frames per second, firmware 1.2.8.24 stamped two plates at exactly 2,000 frames per second each with no gap (measured). The backlog cap is not yet measured on a device.
 
 In the normal build of 1.2.8.0, which is every build except the synthetic build of Section 4.9, frame m of every plate is for TIM2 tick m times 10,000 divided by the rate, rounded to the nearest tick. All plates share one grid of frame times, paced by the crystal, not by the loop. The grid steps 20 ticks at 500 frames per second, 10 ticks at 1,000 and 5 ticks at 2,000. Each plate keeps the index and the tick of its next frame.
 
@@ -158,7 +158,7 @@ The 1.2.8.0 code supports each part, with the grid times of Section 4.2 as the d
 
 ### 4.8 Queued pad samples and the frame latency (1.2.7.0 and 1.2.8.0)
 
-Evidence: code and simulation. Not run on hardware.
+Evidence: code and simulation; not yet measured on a device.
 
 While the stream runs, a pad whose health word reports pad firmware code 11 or later is polled with the pad command GET_SAMPLES instead of GET_FRAME. Code 11 is pad application 2.8. The pad must also be running normally, with no reset wanted and a count of polls missed in a row below three. The pad-sample debug command 0x63 must not have turned the mode off.
 
@@ -176,7 +176,7 @@ The latency delays when a frame leaves the FDT, not what its stamp says: the sta
 
 The pad-sample debug command 0x63 with parameter 0 turns queued samples off in RAM. Every pad is then polled with GET_FRAME, and the latency is 0. Parameter 1 turns them on again, which is the state after a reset. The command is a factory-test command and must not be sent (Table 3.5 of [04-host-commands.md](04-host-commands.md)). A plate stays stamped on the grid until the stream stops, even after its pads leave queued samples (Section 5.2).
 
-The grid pacing, the queued samples and the frame latency have not been run on hardware, and they are not yet measured on a device. Controller 1.2.7.0 and 1.2.8.0 and pad application 2.8.0.0 were merged with simulation tests only. The host tests run the shared queue and resampler code on a model of the bus, and they model the frame grid in the test's own code. The test script compiles none of the controller's pacing, timer and calculation code.
+The queued samples and the frame latency come from the code and from host tests that run the shared queue and resampler code on a model of the bus (not yet measured on a device). The grid pacing runs on real FDTs (Section 4.2).
 
 ### 4.9 The synthetic build
 
@@ -210,7 +210,7 @@ The earlier Python reference uses the same tick. Its comment says a source-deriv
 
 ### 5.2 The plate stamp
 
-Evidence: code. Not run on hardware.
+Evidence: code; not yet measured on a device.
 
 From 1.2.8.0 the stamp of a release-build frame depends on how the plate's pads are polled.
 
@@ -330,7 +330,7 @@ A stream frame that finds the 4096-byte TX ring full is dropped at once. The dro
 
 ### 7.4 Stalls and gaps
 
-Evidence: code. Not run on hardware.
+Evidence: code; not yet measured on a device.
 
 No frame is built while the main loop is busy with another command. After such a stall, the stamps jump across the stall, and at most two owed frames are sent (Section 4.2).
 
@@ -340,7 +340,7 @@ The tare also clears the filter state, so the first frames after it carry a sett
 
 ### 7.5 SET_FILTER during a stream
 
-Evidence: code. Not run on hardware.
+Evidence: code; not yet measured on a device.
 
 SET_FILTER is not refused while a stream runs. The new rate applies at the next pass, because the frame sender reads the rate on every pass.
 
@@ -474,7 +474,7 @@ The values are synthetic. Frame 6 has CRC high byte `04`, which is the splitter 
 
 ## 13. Event frames (firmware with sync)
 
-Evidence: code and vectors; not yet measured on hardware.
+Evidence: code and vectors. A real FDT with the sync jack answered GET_SYNC_MODE (firmware 1.2.8.24, measured); event frames on a device are not yet measured.
 
 One change in 1.2.8.24 reaches every host: the six outputs are clipped at the int16 limit instead of wrapping around at the conversion of Section 3.2 (a decision of 28 October 2026). Event frames exist only when a host sets SET_SYNC_MODE 0x28 with bit 0x08 EVENT_FRAMES or 0x20 SATURATION_EVENTS ([04-host-commands.md](04-host-commands.md), section 3.9). A host that never sends 0x28, Movetrics Studio among them, receives exactly the stream of 1.2.8.22.
 

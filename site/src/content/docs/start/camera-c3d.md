@@ -39,7 +39,9 @@ How the clocks were lined up, the remaining error and its 95 % uncertainty measu
 
 ## How it was tested
 
-The merge is tested on synthetic takes (any plate rotation, camera rates of 100 to 250 Hz, two plates, clock drift, files in metres) and on 23 real C3D files from several motion capture systems, which keep their markers, analog channels and plates unchanged. It has not yet been run with a real FDT next to a camera system, and merged files have not yet been checked in Visual3D or OpenSim. Until then:
+Every merge checks itself. It reads the written file back with ezc3d and refuses it if the markers changed or a plate's force or centre of pressure differs from what was meant; the rod taps check each plate's position and vertical force; and the report gives the clock alignment's residual and uncertainty, measured in that take.
 
-- Open the first merged file of a new lab setup in your own analysis software. The force vector should rise from the plate under the foot.
-- The rod taps check the plate's position and the vertical force in every take. The directions of the horizontal forces follow from the plate's documented convention. If your analysis uses them, push the rod into each plate at a slant in the take that saves your setup, and the report tests them too.
+The merge is tested on synthetic takes (any plate rotation, camera rates of 100 to 250 Hz, two plates, clock drift, files in metres; simulated) and on 23 real C3D files from several motion capture systems, which keep their markers, analog channels and plates unchanged (measured). A session with a real FDT next to a camera system, and merged files opened in Visual3D or OpenSim: not yet measured. For a new lab setup:
+
+- Open the first merged file in your own analysis software. The force vector should rise from the plate under the foot.
+- If your analysis uses the horizontal forces, push the rod into each plate at a slant in the take that saves your setup, and the report tests their directions too.

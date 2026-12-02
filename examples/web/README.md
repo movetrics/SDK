@@ -3,16 +3,16 @@
 A static page that drives the FDT host link from a browser: connect over USB or Bluetooth, read the
 firmware version and the status, start the stream, show the last 20 frames, and stop.
 
-Browser support has not yet been tested with a real FDT. No pinned repository uses Web Serial or Web Bluetooth
-(`../../docs/02-transports.md`, U1). Try the page with your FDT before relying on it.
+It uses the TypeScript client's browser transports, which are unit-tested against fake ports; with a real FDT in a
+browser they are not yet measured (`../../docs/02-transports.md`, section 2.11 lists what a first run shows).
 
 ## Run it
 
-The page imports the built SDK from `../../ts/dist`, so serve the `sdk/` folder, not this one:
+The page imports the built SDK from `../../ts/dist`, so serve the SDK's root folder (the one that holds `ts/` and `examples/`), not this one:
 
 ```sh
-cd sdk/ts && npm install && npm run build   # once, to create dist/
-cd ../                                      # the sdk/ folder
+cd ts && npm install && npm run build       # from the SDK's root folder, once, to create dist/
+cd ..                                        # back to the SDK's root folder
 python3 -m http.server 8080
 ```
 
@@ -34,7 +34,7 @@ While a session is open, the page sends KEEP_ALIVE with 600 s every 30 s, as the
 
 The Status panel shows the general record and each platform record. A battery value of 255 means
 "not measured". The stream table shows the last 20 frames with raw wire
-integers. Their units are not verified (`../../vectors/README.md`, not covered 11).
+integers. They are newtons and newton-metres with the wire signs (`../../docs/05-measurement-stream.md`, section 3.3).
 
 ## Files
 

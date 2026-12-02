@@ -197,7 +197,7 @@ The 1.2.6.6 lab run recorded GET_CURRENT_CONFIG answering in 0.02 s without a re
 
 ### 3.9 Sync jack (firmware with sync)
 
-Evidence: code and vectors; not yet measured on hardware. Firmware without the sync jack answers GET_SYNC_MODE with NACK 7, so a host asks before it uses these commands.
+Evidence: code and vectors. A real FDT with the sync jack answered GET_SYNC_MODE (firmware 1.2.8.24, measured); edges on a device are not yet measured. Firmware without the sync jack answers GET_SYNC_MODE with NACK 7, so a host asks before it uses these commands.
 
 FDTs with the analog and sync board have a SYNC IN and a SYNC OUT line. Firmware 1.2.8.24 adds two commands that decide what the FDT does with them. The event frames these modes produce are in [05-measurement-stream.md](05-measurement-stream.md), section 13.
 
