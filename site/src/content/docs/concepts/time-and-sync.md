@@ -25,4 +25,4 @@ FDTs with sync ports have a SYNC IN and a SYNC OUT socket, on firmware with the 
 
 For Lab Streaming Layer (LabRecorder, EMG, eye trackers), see [EMG and cameras](../../start/emg-and-cameras/). Full detail: [LSL and sync](../../reference/22-lsl-and-sync/).
 
-**Tested on:** the simulator with a clock running 50 ppm off (drift recovered within the test tolerance of 10 ppm). Not yet measured on a real FDT.
+**Tested on:** the simulator with a clock running 50 ppm off (drift recovered within the test tolerance of 10 ppm; simulated). Every alignment reports its own residual and the edges it could not match, so each recording shows how well it lined up. On a real FDT: not yet measured.

@@ -23,15 +23,15 @@ Wide tables (CSV, spreadsheets, MATLAB tables) prefix per plate: `t, p1_fx, …,
 
 ## 2. Frames
 
-- **Plate frame**: origin at the centre of the plate's top surface; x along the 35 cm side, y along the 60 cm side, z vertical; signs as in Movetrics Studio's `-channels.csv`. Which way +x and +y point relative to the cable connector is not yet stated by the maker (doc 18 section 8, item 4).
+- **Plate frame**: origin at the centre of the plate's top surface; x along the 35 cm side, y along the 60 cm side, z vertical; signs as in Movetrics Studio's `-channels.csv`. Which way +x and +y point relative to the cable connector is not yet documented; one horizontal push shows it, and a camera merge checks it with a slanted rod push ([25-motion-capture.md](25-motion-capture.md), section 25.4).
 - **Pair frame**: origin midway between the two plate centres, same axes; plate 1 centre at x = −0.175 m, plate 2 at +0.175 m (inferred, fitted on the 14 Oct 2026 export, residual 0.37 mm). The `comb_` quantities live here.
-- **Lab frame**: right-handed, z up, origin and plate placement from a layout file (the Movetrics Cloud lab setup and the SDK writers share one format, doc 21 when it lands). Default: Studio's C3D, origin at the outer corner of plate 1.
+- **Lab frame**: right-handed, z up, origin and plate placement from a layout file (the Movetrics Cloud lab setup and the SDK writers share one format, [21-writing-files.md](21-writing-files.md)). Default: Studio's C3D, origin at the outer corner of plate 1.
 
 **Stream to plate frame.** The wire integers carry the controller's signs. Studio's `QuadrantTransform = 4,3,2,1` negates Fy and Mx when it writes its files (code: Studio `config.ini`, doc 18 section 2.3). The vocabulary takes the Studio file signs as the plate frame, so
 
     fx = +forceX   fy = −forceY   fz = +forceZ   mx = −momentX   my = +momentY   mz = +momentZ
 
-Why Studio's signs and not the wire's: every customer file in existence uses them, the CoP formula and the C3D geometry were measured against them, and the Cloud stores Studio uploads as they are. Converting the live stream once is cheaper than converting every file. Status: from Studio's configuration; a check with one known off-centre load recorded both as stream and as Studio export is planned.
+Why Studio's signs and not the wire's: every customer file in existence uses them, the CoP formula and the C3D geometry were measured against them, and the Cloud stores Studio uploads as they are. Converting the live stream once is cheaper than converting every file. Status: from Studio's configuration (code); a check with one known off-centre load recorded both live and as a Studio export is not yet measured.
 
 ## 3. Centre of pressure and moments
 
@@ -74,8 +74,8 @@ A gap is a step between consecutive samples of one plate longer than 1.5 nominal
 
 | Client | Vocabulary | Notes |
 |---|---|---|
-| Python `movetrics_fdt` 0.3.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plate_cop`, `combine` | tested against the simulator and the 14 Oct export |
-| TypeScript `movetrics-fdt-sdk` 0.3.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plateCop`, `combine` | passes `vectors/vocabulary.json` (code, `ts/src/vocabulary.ts`) |
+| Python `movetrics_fdt` 0.4.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plate_cop`, `combine` | tested against the simulator, the 14 Oct export and a real FDT (measured) |
+| TypeScript `movetrics-fdt-sdk` 0.4.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plateCop`, `combine` | passes `vectors/vocabulary.json` (code, `ts/src/vocabulary.ts`) |
 | MATLAB `+movetrics` | yes: `Fdt.read` and `convertFrames` return plate-frame samples, events and gaps; `readStudioCsv` gaps and CoP | passes the vocabulary vectors in Octave 8; not run in MATLAB itself |
 | Android app (`fdt-core`) | yes since 29 Oct 2026: "Data as CSV" writes the CSV wide table of doc 21 (format `movetrics-csv/1`, vocabulary `1.0.0-draft`), file name `<recording>-newtons-fw<firmware>.csv` | code; the app carries the same `vocabulary.json` vectors in its JVM tests. Its support bundle and Cloud upload still carry wire values. Builds before 29 Oct 2026 export wire integers |
-| Cloud API v1 | not yet: channel ids keep Studio's names (`channel-4-p1_ForceZ`) | a mapping to these names is open |
+| Cloud API v1 | channel ids keep Studio's names (`channel-4-p1_ForceZ`) | the values are already in these units and signs: `p1_ForceZ` is plate 1's `fz`, `p1_MomentX` its `mx` ([18-export-formats.md](18-export-formats.md), section 3) |

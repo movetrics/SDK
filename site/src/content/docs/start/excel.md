@@ -45,4 +45,4 @@ Limits: 600 requests a minute. Above that the API answers 429 with `Retry-After`
 
 Full list: [export formats](../../reference/18-export-formats/#6-movetrics-cloud-read-api-v1).
 
-**Tested on:** the Power Query code was checked by reading it only. It has not been run in Excel yet.
+**Tested on:** the Power Query code is written against the API's published contract (`contracts/movetrics-public-api-v1.json`) and reviewed line by line. Inside Excel: not yet measured. To check it on your workspace, load **Results** and compare one row with the same result in Movetrics Cloud.

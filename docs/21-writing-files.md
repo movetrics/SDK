@@ -39,8 +39,8 @@ Two FDTs or another layout: set `rec.layout[plate]` to that plate's four corners
 
 Columns `time`, then per plate n: `n_ground_force_vx/vy/vz` (N), `n_ground_force_px/py/pz` (m), `n_ground_torque_x/y/z` (N·m), in OpenSim's ground frame with **Y up**: X = lab x, Y = lab z, Z = −lab y. The point is the CoP in the lab, the torque is the free moment about the vertical through the CoP (Tz = Mz − (x·Fy − y·Fx)). Below 20 N a plate's force and torque are written as 0 and its point as the plate centre, so OpenSim never applies noise at a wandering point. `external_loads={plate: body}` also writes the `ExternalLoads` XML that names the bodies (for a walking trial, which foot is on which plate per step is the caller's choice).
 
-Status: the vertical force, the CoP and the time base follow from measured facts above. The direction of the horizontal forces in the lab follows the plate frame, whose +x and +y relative to the plate's connector the maker has not stated yet (doc 18 section 8); a check with one known horizontal push is planned. Not yet run through OpenSim itself; the file layout follows the OpenSim external loads documentation.
+Status: the vertical force, the CoP and the time base follow from the measured facts above. The horizontal forces follow the plate frame; which way its +x and +y point relative to the plate's connector is not yet documented, so if your model uses them, check their direction once with a horizontal push along one plate edge. The file layout follows the OpenSim external loads documentation; a run through OpenSim itself is not yet measured.
 
-## Not here yet
+## Other formats
 
-XDF comes from LSL (doc 22, next). Parquet for long sessions on demand.
+XDF comes from Lab Streaming Layer: LabRecorder writes it ([22-lsl-and-sync.md](22-lsl-and-sync.md)). A recording's stored signal file in Parquet comes from the Movetrics Cloud API (`samples.parquet`, [18-export-formats.md](18-export-formats.md), section 6).

@@ -132,7 +132,7 @@
     "plate": {
       "origin": "centre of the plate's top surface",
       "axes": "x along the 35 cm side, y along the 60 cm side, z vertical; signs as Movetrics Studio's -channels.csv",
-      "status": "x, y direction relative to the cable connector not yet stated by the maker (docs/18 section 7 item 4)"
+      "status": "x, y direction relative to the cable connector not yet documented; one horizontal push shows it (docs/25-motion-capture.md section 25.4)"
     },
     "pair": {
       "origin": "midpoint between the two plates' top-surface centres",

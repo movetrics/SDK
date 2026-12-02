@@ -69,14 +69,15 @@ recording with a gap, because OpenSim needs a uniform clock; it does not resampl
 
 ## Tested
 
-Tested in GNU Octave 8.4, not yet in MATLAB. `tests/run_tests.m` (68 checks) runs with no hardware: the SDK's byte
+The toolbox is plain MATLAB code, tested in GNU Octave 8.4 (in MATLAB itself not yet measured). `tests/run_tests.m` (72 checks) runs with no hardware: the SDK's byte
 vectors, the sync event vectors (`python/tests/fixtures/sync_events.json`), the clock-mapping vectors, the Studio
 excerpts, a Python reference `.mot` (`tests/mot_reference.py`, needs python3) and `tests/MockSerialPort.m`, a
 stand-in for the serial port that answers the host commands. With liblsl-Matlab on the path it adds one more check:
 `movetrics.LslBridge` end to end through real LSL outlets and inlets (run in Octave 8.4 with liblsl 1.18). `tests/live_simulator_test.m` runs `movetrics.Fdt` against the SDK simulator
 (`python3 -m movetrics_fdt simulate --pty PATH --profile sync`) and needs a serial port class: MATLAB R2019b+ or
-the Octave `instrument-control` package. Not yet run: any real FDT, `readStudioC3d` (needs ezc3d's MATLAB binding;
-the Python reader was checked on the real 14 Oct C3D), and the Cloud tests (`tests/mock_api.py`).
+the Octave `instrument-control` package. Not yet measured: a real FDT (the Python client, which shares the byte vectors,
+has streamed from one without a lost sample) and `readStudioC3d` (needs ezc3d's MATLAB binding; the Python reader was
+checked on the real 14 Oct C3D). The Cloud tests run when `MOVETRICS_TEST_BASE` names a test server (`tests/mock_api.py`).
 
 ```sh
 octave --no-gui --eval "run tests/run_tests.m"

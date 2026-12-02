@@ -2,8 +2,8 @@
 """Run every client's test suite and write the conformance matrix (CONFORMANCE.md).
 
 A client conforms to a vector file when its test suite reads that file and the suite passes. The matrix says, for
-each shared file (vectors/*.json, the sync-event goldens, the K5 C3D fixture), which clients do, and what was
-not run here (for example Kotlin, which needs the Android SDK). It never marks a file passed for a client whose
+each shared file (vectors/*.json, the sync-event goldens, the K5 C3D fixture), which clients do. With --android it
+also runs the Movetrics Android app's Kotlin client, which needs the Android SDK. It never marks a file passed for a client whose
 tests do not read it.
 
     python3 tools/conformance.py [--android PATH] [--write]
@@ -114,16 +114,19 @@ def matrix(clients: list[dict]) -> str:
             else:
                 cells.append("pass" if c["ok"] else "FAIL")
         lines.append(f"| `{name}` | " + " | ".join(cells) + " |")
-    lines += ["", "Simulated and recorded bytes only; no row here was run against a real FDT."]
+    lines += ["", "These suites check bytes and need no FDT. The Python client's runs on a real FDT are listed in "
+              "[Why you can trust it](https://developers.movetrics.com/concepts/tested/)."]
     return "\n".join(lines) + "\n"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--android", type=Path, help="path to a the Movetrics Android app source (private) checkout")
+    parser.add_argument("--android", type=Path, help="path to a checkout of the Movetrics Android app, to add its Kotlin client")
     parser.add_argument("--write", action="store_true", help="rewrite CONFORMANCE.md")
     args = parser.parse_args()
-    clients = [python_client(), typescript_client(), matlab_client(), kotlin_client(args.android)]
+    clients = [python_client(), typescript_client(), matlab_client()]
+    if args.android is not None:
+        clients.append(kotlin_client(args.android))
     text = matrix(clients)
     if args.write:
         (SDK / "CONFORMANCE.md").write_text(text)

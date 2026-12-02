@@ -19,11 +19,11 @@ Run all three suites from the repository root. Continuous integration runs them 
 (cd matlab && octave --no-gui --no-window-system --eval "run('tests/run_tests.m')")
 ```
 
-The Python client needs Python 3.10 or later. The TypeScript client needs Node 22.18 or later. The MATLAB tests run in GNU Octave; the toolbox is also written for MATLAB, which has not been used to run these tests.
+The Python client needs Python 3.10 or later. The TypeScript client needs Node 22.18 or later. The MATLAB tests run in GNU Octave; the toolbox is plain MATLAB code, and a run of the tests in MATLAB is welcome.
 
 ## Byte vectors
 
-The files in `vectors/` are generated. Do not edit them by hand. When a vector must change, change the generator and regenerate the files. The generator that writes the byte vectors is not yet part of this repository, so for now open an issue that gives the change and the expected bytes, and a maintainer regenerates the files.
+The files in `vectors/` are generated. Do not edit them by hand. When a vector must change, change the generator and regenerate the files. The byte vectors are generated from the firmware, so open an issue that gives the change and the expected bytes, and a maintainer regenerates the files.
 
 ## Claims in the documentation
 

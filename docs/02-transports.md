@@ -21,9 +21,9 @@ The frame layout is in [03-host-link-framing.md](03-host-link-framing.md) and is
 
 | Transport | Path to the controller | Host settings | Controller port | Status | Evidence |
 |---|---|---|---|---|---|
-| USB | USB-C, FTDI FT232R (VID 0x0403, PID 0x6001) | 1,500,000 baud by default, 8N1, no flow control | USART3 | Works on Windows (reported). A phone client implements it. macOS and Linux have no record (section 2.10). | code |
-| BLE | Phone over BLE to the ESP32-S3 bridge, advertised as `Movetrics-BLE`, then UART4 | Nordic UART service; bridge side 1,500,000 baud, 8N1; commands written with response | UART4 | Implemented in a phone client. The acceptance record names older builds. | code |
-| Browser | Web Serial (USB) or Web Bluetooth (BLE) | Not known | Same ports | Not yet measured (section 2.11). | code |
+| USB | USB-C, FTDI FT232R (VID 0x0403, PID 0x6001) | 1,500,000 baud by default, 8N1, no flow control | USART3 | Measured with the SDK's Python client on macOS: two plates at 2,000 frames per second, no lost frame. Works on Windows (reported) and in a phone client (section 2.10). | code, measured |
+| BLE | Phone over BLE to the ESP32-S3 bridge, advertised as `Movetrics-BLE`, then UART4 | Nordic UART service; bridge side 1,500,000 baud, 8N1; commands written with response | UART4 | Measured with the SDK's Python client on a Mac (100 to 500 frames per second per plate) and with a paired Android tablet (sections 2.9 and 2.12). | code, measured |
+| Browser | Web Serial (USB) or Web Bluetooth (BLE) | As for USB and BLE | Same ports | Implemented in the TypeScript client and unit-tested; with a device not yet measured (section 2.11). | code |
 
 ## 2.2 The controller's two host ports
 
@@ -154,25 +154,27 @@ Evidence: code.
 
 ## 2.9 Throughput: measured figures
 
-Evidence: measured, on other firmware.
+Evidence: measured.
 
-One BLE result is recorded. A Mac as central carried about 15 kB/s of a 25 kB/s stream. The bridge's 32 KB buffer filled and discarded data. An Android phone carried the same stream with no loss: 85,453 frames per plate in 171 s. That is about 500 frames per second per plate. Two plates at 24 bytes per frame give about 24 kB/s, close to the 25 kB/s of the record.
+With the SDK's Python client from an M1 MacBook Pro (FDT 1.2.8.24, bridge 1.3.1.0, two plates, 2 November 2026): 100, 200 and 500 frames per second per plate complete over 10 s each; at 1,000 the Mac's link dropped within about a second. A desktop host therefore streams over Bluetooth at up to 500 frames per second per plate, and uses USB above that.
 
-No test has measured BLE throughput on firmware 1.2.8.0. Treat the figures as a record, not a guarantee (not yet measured).
+An earlier BLE record, on older firmware: A Mac as central carried about 15 kB/s of a 25 kB/s stream. The bridge's 32 KB buffer filled and discarded data. An Android phone carried the same stream with no loss: 85,453 frames per plate in 171 s. That is about 500 frames per second per plate. Two plates at 24 bytes per frame give about 24 kB/s, close to the 25 kB/s of the record.
+
+Throughput depends on the host's Bluetooth stack more than on the FDT: the same bridge carried a stream that one Mac could not.
 
 ## 2.10 Platform notes
 
 | Platform | What is known | Status | Evidence |
 |---|---|---|---|
-| Windows | A connection at 1,500,000 baud, 8N1, no flow control is reported to work with the earlier Python reference package. That package lists FTDI candidates by VID 0x0403 without opening them. VID alone is not proof of an FDT. | Reported. The SDK's own Python client has not been recorded on Windows. | measured |
-| macOS | USB operation was untested in the earlier investigation. A lab run of firmware 1.2.6.6 over USB from a Mac is recorded. A successful open alone is not a throughput test. | USB not yet measured for 1.2.8.0. | measured |
-| Linux | No code and no record. | Not yet measured. | code |
+| Windows | A connection at 1,500,000 baud, 8N1, no flow control is reported to work with the earlier Python reference package. That package lists FTDI candidates by VID 0x0403 without opening them. VID alone is not proof of an FDT. | Reported. With the SDK's own Python client: not yet measured. | measured |
+| macOS | The SDK's Python client over USB (firmware 1.2.8.24, two plates): three runs of 30 s at 2,000 frames per second per plate, exactly 2,000 per second and no gap; opening the port with DTR and RTS cleared does not reset the FDT. Over Bluetooth: section 2.9. | Measured, 2 November 2026. | measured |
+| Linux | The Python client opens the port through pyserial, as on macOS; Bluetooth pairing through BlueZ (section 2.12). | Not yet measured. | code |
 | Android USB | Implemented (section 2.4). | Implemented in a phone client. | code |
 | Android BLE | Implemented (sections 2.6 and 2.7). | Implemented in a phone client. The acceptance record names older builds. | code |
 
-## 2.11 Browser transports (not yet measured)
+## 2.11 Browser transports
 
-Nothing in the SDK uses Web Serial or Web Bluetooth. Before relying on a browser client, test these points with a real FDT. None of them has been measured yet:
+The TypeScript client implements both: `WebSerialTransport` (USB) and `WebBluetoothTransport` (the bridge), unit-tested against fake ports. A first run with a real FDT shows these points, none of them measured yet:
 
 - Whether the browser's serial API opens an FT232R at 1,500,000 baud.
 - Whether browser notification delivery keeps the bridge's ordering and its 244-byte packets.

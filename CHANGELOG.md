@@ -2,6 +2,16 @@
 
 All notable changes to the Movetrics SDK. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## Unreleased (2026-12-02): every page says what works, what you do and how you know
+
+Documentation only; no change to the protocol or the clients.
+
+- **What ran on a real FDT, everywhere it applies**: the Python client's run of 2 November 2026 (two plates at 2,000 samples per second each over USB, three runs of 30 s without a lost sample; version, status, keep-alive and sync-mode replies; Bluetooth from a desktop at 100 to 500 per second per plate) now appears in the overview, chapters 02, 04, 05, 06 and 15, the start pages, the Python, TypeScript and MATLAB READMEs and the conformance report, which said before that nothing had run on hardware.
+- **Units**: [chapter 5](docs/05-measurement-stream.md), section 3.3, states that the stream's integers are newtons and newton-metres, as the vocabulary and the analog scale already did.
+- **What you do**: [chapter 15](docs/15-conformance-and-testing.md) gives the L2 and L3 run on your own FDT step by step; [chapter 22](docs/22-lsl-and-sync.md) gives the wiring and modes for two FDTs as one; [chapter 24](docs/24-nokov.md) gives both ways to align samples with NOKOV's Sync Unit; the OpenSim and file pages say how to check the horizontal force direction with one push.
+- **How you know it worked**: the camera merge, the sync helpers and the LSL pages lead with the checks every run reports (read-back, residual, missed edges), and keep the evidence labels (measured, simulated, not yet measured) in a "How it was tested" place instead of the first lines.
+- Fixed: the overview lists chapters 24 and 25; references to sections that are not part of the public chapters are gone; the simulator chapter installs from GitHub; the browser example serves the SDK's root folder; AGENTS.md points a client author to the right chapters.
+
 ## 0.4.0 (2026-12-02): the plates inside a camera system's C3D
 
 Version 0.4.0 holds this entry and the XINGYING 4.6 entry below.

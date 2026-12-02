@@ -145,7 +145,7 @@
       "since": "1.2.8.24",
       "value": true,
       "evidence": "code",
-      "says": "SET_SYNC_MODE 0x28 and GET_SYNC_MODE 0x29: start or stop on the SYNC IN jack, SYNC OUT high or pulsing while streaming, and 24-byte event frames in the stream (plate address 0xFD, code 0x0E). Probe with GET_SYNC_MODE: older firmware and the digital variant answer NACK 7. Mode 0 after power-on behaves as before; the mode survives CONTROLLER_RESET, not power-off. While a START waits for a trigger the FDT does not sleep. 1.2.8.21 to 1.2.8.23 have no sync. Not yet measured on hardware. On 1.2.8.24 and 1.2.8.25 ask the FDT (GET_SYNC_MODE) rather than trust the version: builds with these numbers differ.",
+      "says": "SET_SYNC_MODE 0x28 and GET_SYNC_MODE 0x29: start or stop on the SYNC IN jack, SYNC OUT high or pulsing while streaming, and 24-byte event frames in the stream (plate address 0xFD, code 0x0E). Probe with GET_SYNC_MODE: older firmware and the digital variant answer NACK 7. Mode 0 after power-on behaves as before; the mode survives CONTROLLER_RESET, not power-off. While a START waits for a trigger the FDT does not sleep. 1.2.8.21 to 1.2.8.23 have no sync. A real 1.2.8.24 answered GET_SYNC_MODE (measured, 2 Nov 2026); edges and event frames on hardware are not yet measured. On 1.2.8.24 and 1.2.8.25 ask the FDT (GET_SYNC_MODE) rather than trust the version: builds with these numbers differ.",
       "source": "Movetrics firmware 1.2.8.24 (code)"
     },
     {

@@ -11,7 +11,7 @@ You need Python 3.10 or later. Everything below runs without an FDT: the first s
 pip install "movetrics-fdt[serial,c3d,lsl] @ git+https://github.com/movetrics/sdk#subdirectory=python"
 ```
 
-(Until the package is on PyPI. `serial` is for the USB cable, `c3d` for C3D files, `lsl` for Lab Streaming Layer.)
+(The package installs straight from GitHub. `serial` is for the USB cable, `c3d` for C3D files, `lsl` for Lab Streaming Layer.)
 
 ## 2. Start a simulated FDT
 
@@ -76,4 +76,4 @@ Studio exports work too: `Recording.from_studio(read_studio_csv("exam-channels.c
 
 Each `Sample` has `t`, `plate`, `fx fy fz` (N), `mx my mz` (N·m), `cop_x cop_y` (m, NaN below 50 N), the FDT `stamp` and the six `raw` integers. `samples()` also yields an `Event` for each sync edge and a `Gap` before the first sample after a hole. [Names, units and axes](../../concepts/units-and-axes/).
 
-**Tested on:** the simulator (2,000 samples per second per plate, two plates, no sample lost over a pseudo-terminal) and real Studio exports. Against a real FDT: the client's USB and Bluetooth checks passed on 2 November 2026 (measured; see [What is tested](../../concepts/tested/)).
+**Tested on:** a real FDT: two plates at 2,000 samples per second each over USB, three runs of 30 s without a lost sample, and 100 to 500 per second per plate over Bluetooth from a Mac (measured, 2 November 2026). Also the simulator and real Studio exports. [What is tested](../../concepts/tested/).

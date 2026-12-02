@@ -48,10 +48,12 @@ Adding the FDT to your own motion capture or analysis software? Read chapters 02
 | [21-writing-files.md](21-writing-files.md) | Writing CSV, C3D and OpenSim files |
 | [22-lsl-and-sync.md](22-lsl-and-sync.md) | LSL and sync pulses |
 | [23-analog-outputs.md](23-analog-outputs.md) | The analog outputs |
+| [24-nokov.md](24-nokov.md) | Working with NOKOV XINGYING motion capture, and what a native driver needs |
+| [25-motion-capture.md](25-motion-capture.md) | The plates added to a camera system's C3D |
 
 Other parts of the system, such as the controller's internal pad bus, the pad and controller firmware update, and the flash and calibration procedures, are not part of the host protocol. This repository does not document them.
 
-## The honesty rule
+## Where each statement comes from
 
 Every statement says where it comes from:
 
@@ -60,6 +62,6 @@ Every statement says where it comes from:
 - **vector**: covered by the test vectors in [../vectors/](../vectors/);
 - **simulated**: produced by a host test or by the simulator, not by a device.
 
-A statement with none of these sources says it has not been measured yet. The specification describes controller firmware 1.2.8.0, read from its code and checked by simulation tests. The Python client has streamed from a real FDT over USB, two plates at 2,000 frames per second each without a lost frame, and over Bluetooth (measured). The conformance results in [../CONFORMANCE.md](../CONFORMANCE.md) were run on simulated and recorded bytes.
+A statement with none of these sources says it has not been measured yet. The specification describes controller firmware 1.2.8.0, read from its code and checked by simulation tests, and the frames it describes run on real FDTs: the Python client has streamed from a real FDT over USB, two plates at 2,000 frames per second each without a lost frame, and over Bluetooth, and decoded its version, status and sync-mode replies (measured, firmware 1.2.8.24). The conformance results in [../CONFORMANCE.md](../CONFORMANCE.md) check every client against the same vectors, which needs no hardware.
 
 Do not send commands marked "do not send" in [04-host-commands.md](04-host-commands.md). They erase flash, reset the controller or start a firmware update.

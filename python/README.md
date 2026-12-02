@@ -61,7 +61,7 @@ The simulator speaks the FDT's real protocol. `--signal stand|cmj|empty`, `--bod
 | Record next to EMG, EEG or cameras | `movetrics_fdt.lsl.LslBridge(rate_hz, plates)`: `bridge.push(item)` for each item of `samples()`; `device="B"` for a second FDT on the network |
 | Publish a web page's FDT stream on LSL | `movetrics-fdt lsl-relay` (`movetrics_fdt.relay`); the page sends with `LslRelay` from the TypeScript client |
 | Record a file for every NOKOV XINGYING take | `movetrics-fdt nokov-record --serial COM3` (`movetrics_fdt.nokov`: `TakeCutter`, `TriggerListener`, `record_takes`); `nokov-control` starts and stops XINGYING, `nokov-analog-setup` prints the analog plate worksheet ([chapter 24](https://github.com/movetrics/sdk/blob/main/docs/24-nokov.md)) |
-| Read XINGYING's markers, rigid bodies and force plates (experimental) | `movetrics_fdt.nokov_sdk.NokovClient(server)` with NOKOV's own `libnokov_sdk.so` (`MOVETRICS_NOKOV_SDK`); `movetrics-fdt nokov-sdk-check`, `nokov-stream` |
+| Read XINGYING's markers, rigid bodies and force plates | `movetrics_fdt.nokov_sdk.NokovClient(server)` with NOKOV's own `libnokov_sdk.so` (`MOVETRICS_NOKOV_SDK`); `movetrics-fdt nokov-sdk-check`, `nokov-stream` |
 | Add the plates to a camera system's C3D of the same take | `movetrics-fdt merge-c3d camera.c3d fdt.c3d` or `movetrics_fdt.mocap.merge_c3d(...)` (needs the `c3d` extra): plates placed from corner markers, clocks lined up by SYNC IN edges, rod taps or XINGYING's trigger, with a report of how well ([chapter 25](https://github.com/movetrics/sdk/blob/main/docs/25-motion-capture.md)) |
 | Align two clocks with sync pulses | `movetrics_fdt.sync`: `edge_times`, `align`, `merge` (two FDTs into one timeline) |
 | Read results and recordings from Movetrics Cloud | `CloudClient(os.environ["MOVETRICS_TOKEN"])`: `results()`, `recordings()`, `samples(recording_id)` |
@@ -128,11 +128,12 @@ No hardware and no extras needed; a test that needs a missing extra is skipped w
 | Part | How |
 |---|---|
 | Decoding, vocabulary, CoP, files | shared vectors and real Studio exports (measured) |
-| 2,000 samples per second, two plates, no loss | the simulator over a pseudo-terminal (simulated) |
-| `set_rate` and the stream on a real FDT | the firmware team's own tool, not yet this client |
-| Bluetooth, Windows, macOS, Linux serial | fakes only; not yet with a device |
-| NOKOV XINGYING take sync and Remote Control | the manual's messages and local UDP with the simulator (simulated); not yet with XINGYING |
-| NOKOV SDK client (experimental) | NOKOV's GitHub library builds 2.5.51.57 and 2.5.53.12, without a XINGYING server; not yet with XINGYING |
+| 2,000 samples per second, two plates, no loss | a real FDT over USB on macOS (firmware 1.2.8.24): three runs of 30 s at exactly 2,000 per second per plate, no gap (measured, 2 November 2026); the simulator over a pseudo-terminal (simulated) |
+| Version, status, keep-alive, sync-mode probe, start and stop | a real FDT over USB and Bluetooth (measured) |
+| Bluetooth from a desktop | a real FDT from an M1 Mac: 100 to 500 per second per plate complete; at 1,000 the Mac's link drops (measured) |
+| Windows and Linux serial | fakes in the tests; with a device not yet measured |
+| NOKOV XINGYING take sync and Remote Control | the manual's messages and local UDP with the simulator (simulated); with XINGYING running not yet measured |
+| NOKOV SDK client | NOKOV's GitHub library builds 2.5.51.57 and 2.5.53.12: loading, version and layout check; with a XINGYING server not yet measured |
 
 ## Layout
 

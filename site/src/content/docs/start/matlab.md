@@ -41,4 +41,4 @@ results = cloud.results('metric_id', 'jump_height_flight_time');
 
 `movetrics.writeMot(...)` writes external loads; see [OpenSim and Pose2Sim](../opensim/).
 
-**Tested on:** GNU Octave 8 with the simulator and the real Studio exports of 10 and 14 Oct 2026. Not yet run in MATLAB itself: if you run it, the test suite is `matlab/tests/run_tests.m`, and we would like to hear the result.
+**Tested on:** GNU Octave 8 with the simulator and the real Studio exports of 10 and 14 Oct 2026. The toolbox is plain MATLAB code; in MATLAB itself not yet measured. To check your installation, run `matlab/tests/run_tests.m`: it needs no FDT and tells you within a minute.

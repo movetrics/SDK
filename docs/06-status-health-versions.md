@@ -6,7 +6,7 @@ This chapter specifies the four read-only replies that describe the controller a
 
 Section 6 records what each known decoder does with each length, and Section 6.5 gives the rule that the SDK applies.
 
-It does not define the request and reply envelope or the CRC ([03-host-link-framing.md](03-host-link-framing.md)). It does not cover the command switch and its guards ([04-host-commands.md](04-host-commands.md)) or the 24-byte stream frame ([05-measurement-stream.md](05-measurement-stream.md)). Points that the code does not settle are in Section 13, and the places where sources disagree are in Section 14.
+It does not define the request and reply envelope or the CRC ([03-host-link-framing.md](03-host-link-framing.md)). It does not cover the command switch and its guards ([04-host-commands.md](04-host-commands.md)) or the 24-byte stream frame ([05-measurement-stream.md](05-measurement-stream.md)).
 
 ## 1. Scope and reading rules
 
@@ -16,7 +16,7 @@ The byte layouts are the C structs of the firmware. The safety class of the four
 
 The code builds controller application 1.2.8.0, controller bootloader 1.0.0.3 and pad application 2.8.0.0, whose channel-7 version value is 11. The four reply layouts are the same as in 1.2.6.5. What changed since then is how the pad bookkeeping behind errorFlags and GET_PAD_HEALTH is filled while a pad answers with queued samples (Sections 7.6 and 8.4), and the version texts (Section 9).
 
-Controller 1.2.8.0 with pad 2.8.0.0 has not been run on hardware. The behaviour this chapter gives for those versions comes from the code and from host tests that simulate the pads. It is not yet measured on hardware.
+The status record runs on real FDTs: firmware 1.2.8.24 answered GET_STATUS with three 86-byte records (the general record and two plates), each decoded with a valid CRC, and GET_FW_VERSION with its 38-byte reply (measured with the SDK's Python client, 2 November 2026). The pad bookkeeping of Sections 7 and 8 comes from the code and from host tests that simulate the pads (not yet measured on a device).
 
 ## 2. Requests and record order
 
@@ -261,7 +261,7 @@ No test is known to call the GET_PAD_HEALTH builder. The only size check is the 
 
 ### 7.6 Counters while a pad answers with queued samples
 
-Evidence: code and simulation. Not run on hardware.
+Evidence: code and simulation; not yet measured on a device.
 
 While a stream runs, the controller asks a pad for its queued conversions with GET_SAMPLES instead of a single frame when the pad reports version 11 or higher, is running, has no reset pending and has a `missed_in_row` count below three. The pad-sample debug command 0x63 switches this off and on in RAM ([04-host-commands.md](04-host-commands.md) Table 3.5). The fields of an entry then count as follows.
 
@@ -327,12 +327,12 @@ A host test checks four words. 0x6400 gives `pad_fw` 6 with CLOCK_FAULT. 0x2000 
 
 ### 8.4 Version 11 and the rate check
 
-Evidence: code and simulation. Not run on hardware.
+Evidence: code and simulation; not yet measured on a device.
 
 - `pad_fw` also selects how the pad is polled. A pad with `pad_fw` 11 or higher is asked for queued samples while it runs normally, so byte 23 of a GET_PAD_HEALTH entry tells a host which pads can use them (Section 7.6). A pad that leaves four requests in a row without an answer is asked with GET_FRAME again, because a miss is counted only when the next request is sent.
 - While a pad answers with queued samples, the controller measures the period of its conversions over windows of 1 s. From the third window on, it sets `rate_fault` when the measured period differs from the nominal one by more than 300 ppm, and clears it otherwise. The nominal period is 2048 ADC clocks, 512 us at the default ADC clock of 4 MHz.
 - Each answer sets `clock_fault` from its health word and then also when `rate_fault` is set. The flag reaches errorFlags bits 16 and 17 and GET_PAD_HEALTH flag 0x20 in the usual way (Table 4.1, Table 7.3). A frame reply from the same pad sets it from the health word alone again. The header comments still describe the flag as a fault that the pad's ADC detects.
-- Simulated pads from 2,000 ppm fast to 500 ppm slow set `rate_fault` exactly when the offset is above 300 ppm. This has not been run on hardware.
+- Simulated pads from 2,000 ppm fast to 500 ppm slow set `rate_fault` exactly when the offset is above 300 ppm (simulated).
 
 ## 9. Version reply (GET_FW_VERSION, 0x23)
 
@@ -350,7 +350,7 @@ Evidence: code and simulation. Not run on hardware.
 | 34-35 | crc | CRC over bytes 2 to 33 | vector |
 | 36-37 | eot1, eot2 | `04 04` | vector |
 
-The release build sends "1.2.8.0", and the host test checks that text on the UART4 path. The synthetic build sends "1.2.8.0-SYN". No capture of a 1.2.8.0 reply exists, because that image has not been run on hardware. The longest text the 15-byte field can hold is 14 characters, because the last byte is forced to NUL.
+The release build sends "1.2.8.0", and the host test checks that text on the UART4 path. The synthetic build sends "1.2.8.0-SYN". A real FDT on firmware 1.2.8.24 answered with `1.2.8.24` in this 38-byte layout (measured, 2 November 2026). The longest text the 15-byte field can hold is 14 characters, because the last byte is forced to NUL.
 
 ### 9.2 Version constants
 
@@ -364,7 +364,7 @@ The release build sends "1.2.8.0", and the host test checks that text on the UAR
 | Unknown bridge version | "000.000.000" | GET_FW_VERSION esp32FW field |
 | Bootloader version | 1.0.0.3, which is 0x01000003 | Returned as the bootloader's running version and written to the hand-off record. Its 0x23 reply uses the literal in Table 9.3 |
 
-The release string contains "001.002.003", which a 2026-09-25 capture sends as its stm32FW value (Section 11). The 1.2.8.0 firmware does not send that string (Section 14).
+The release string contains "001.002.003", which a 2026-09-25 capture sends as its stm32FW value (Section 11). The 1.2.8.0 firmware does not send that string.
 
 ### 9.3 Bootloader reply
 

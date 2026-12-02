@@ -35,7 +35,7 @@ Nobody needs an FDT to start. The SDK includes a simulator that behaves like one
 
 ## How far it has been tested
 
-Plainly: the numbers that matter have been checked against references outside the SDK, and the hardware run with this exact version is still ahead. The centre of pressure computed by the SDK agrees with Movetrics Studio's own figures to about a third of a millimetre on real recordings (measured). The Python, TypeScript and MATLAB versions run the same shared test data, each the parts it uses, and all three pass. Streaming 2,000 samples per second per plate over USB without loss was measured on the FDT with the firmware team's tools; with this SDK it has been run on the simulator so far. [What has been tested, and how](../../concepts/tested/) lists every claim.
+The numbers that matter have been checked against references outside the SDK. The centre of pressure computed by the SDK agrees with Movetrics Studio's own figures to about a third of a millimetre on real recordings (measured). The SDK's Python client has streamed two plates from a real FDT at 2,000 samples per second each over USB without losing a sample, and over Bluetooth (measured). The Python, TypeScript and MATLAB versions run the same shared test data, each the parts it uses, and all three pass. [What has been tested, and how](../../concepts/tested/) lists every claim and what it rests on.
 
 ## What it costs
 
