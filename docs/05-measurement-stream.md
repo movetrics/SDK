@@ -154,7 +154,7 @@ The filter state for each plate, pad and channel advances once per calculated fr
 
 The stream-rate rule is the claim that the stream carries one frame per due slot at the filter sample rate for each plate, that it never sends more than two frames behind schedule, that a stale plate repeats its held reading, and that a full TX ring drops frames with no retry.
 
-The 1.2.8.0 code supports each part, with the grid times of Section 4.2 as the due slots (code). The stream does not report a drop or a stale frame to the host (Section 8). The grid pacing has not been run on hardware.
+The 1.2.8.0 code supports each part, with the grid times of Section 4.2 as the due slots (code). The stream does not report a drop or a stale frame to the host (Section 8). The grid pacing runs on real FDTs: two plates at 2,000 frames per second each, with no gap in the stamps (measured, Section 4.2). The two-frame backlog cap and the drop on a full TX ring are not yet measured on a device.
 
 ### 4.8 Queued pad samples and the frame latency (1.2.7.0 and 1.2.8.0)
 
