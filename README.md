@@ -45,6 +45,7 @@ Plug in an FDT, change one line, and the same program reads real plates. Other e
 | Live data or Studio files in Python or MATLAB | [Python](https://developers.movetrics.com/start/python/) · [MATLAB](https://developers.movetrics.com/start/matlab/) |
 | Plates next to EMG, EEG or cameras, with sync | [Record with EMG and cameras](https://developers.movetrics.com/start/emg-and-cameras/) |
 | C3D and external loads for OpenSim, Visual3D, Pose2Sim | [OpenSim and Pose2Sim](https://developers.movetrics.com/start/opensim/) |
+| The plates inside a camera system's C3D (Vicon, Qualisys, OptiTrack, NOKOV), placed and lined up in time | [Plates in your camera's C3D](https://developers.movetrics.com/start/camera-c3d/) |
 | A browser app (Web Serial, Web Bluetooth) | [`ts/`](ts/) and [`examples/web/`](examples/web/) |
 | A client in another language | The [specification](docs/) and the [test vectors](vectors/) |
 | An AI assistant that builds it for you | [START_PROMPT.md](START_PROMPT.md), context in [AGENTS.md](AGENTS.md) |

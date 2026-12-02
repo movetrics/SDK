@@ -16,6 +16,8 @@ movetrics-fdt nokov-record --serial COM3 --rate 2000 --out D:\fdt-takes
 
 Each time XINGYING records, you get `<take>.csv` (or `.c3d` with `--format c3d`) named like XINGYING's take, plus `<take>.nokov.json` with the trigger messages and the cut times. The cut is made in FDT time and aligns takes, not samples. Add `--lsl` to publish the FDT on Lab Streaming Layer at the same time, with each trigger as a marker.
 
+To combine a take with XINGYING's own C3D of it, run `movetrics-fdt merge-c3d <xingying take>.c3d <take>.c3d`: the plates are placed from corner markers and lined up by rod taps, a SYNC IN cable or this trigger. [Plates in your camera's C3D](../camera-c3d/).
+
 ## Start and stop XINGYING from your program
 
 Switch on Remote Control (section Capture-Remote, port 7060), then:

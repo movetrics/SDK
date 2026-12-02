@@ -22,6 +22,10 @@ A C3D written by the SDK gives a centre of pressure within 0.3 mm of Studio's CS
 
 `write_mot` writes the OpenSim layout: `n_ground_force_v*`, `n_ground_force_p*`, `n_ground_torque_*` per plate, in OpenSim's ground frame (Y up), metres and newtons. With `external_loads` it also writes the XML that names the body each plate pushes on. For walking, which foot is on which plate changes per step; that assignment is yours (or Movetrics Cloud's gait analysis, when it lands).
 
+## Markers from a camera system
+
+With a marker-based camera system, `movetrics-fdt merge-c3d` adds the plates to the camera's own C3D, placed from corner markers and lined up in time, so OpenSim reads markers and forces from one file. [Plates in your camera's C3D](../camera-c3d/).
+
 ## Pose2Sim
 
 Pose2Sim gives you marker trajectories from video; the plates give you external loads. Put the plates into the same lab frame as your cameras: set each plate's corners in your lab (`rec.layout[1] = [...]`, mm, see [writing files](../../reference/21-writing-files/)), then load the `.mot` together with Pose2Sim's `.trc` in OpenSim's inverse dynamics. For time alignment between cameras and plates, see [Record with EMG and cameras](../emg-and-cameras/).

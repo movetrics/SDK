@@ -31,6 +31,8 @@ So a team that writes its own client, in C#, Swift or Rust, has a finish line: p
 | LSL from a web page | The TypeScript client in Node on the simulator, through the relay to an LSL inlet, 8 s at 1,000 per second per plate | 8,000 of 8,000 samples of plate 1; stamps within 0.07 ms of the 1 ms spacing after the warm-up (simulated) |
 | LSL from MATLAB | movetrics.LslBridge in GNU Octave 8.4 with liblsl-Matlab, 20 ms reads arriving 3 to 13 ms late | every sample delivered; stamps within 0.2 ms of the 1 ms spacing after the warm-up (simulated) |
 | Takes cut by NOKOV XINGYING | Start and stop messages in the manual's format, sent with `nokov-control` over local UDP to `nokov-record` on the simulator, 1,000 per second per plate | a 2.16 s take held 2,162 samples per plate (simulated) |
+| Plates added to camera systems' C3D files (`merge-c3d`) | 23 C3D files from other makers' systems (Vicon, Qualisys, BTS, Motion Analysis, Codamotion and others), read back with ezc3d | their markers, analog channels and plates unchanged; our plate's force within 0.1 N and CoP within 0.1 mm of what was written (computed) |
+| Clocks lined up by rod taps (`merge-c3d`) | Synthetic takes with a known offset and 80 ppm drift, camera rates 100 to 250 Hz | offset within about 0.2 ms; CoP within 0.1 mm of the rod tip (simulated) |
 
 For C3D, the SDK's writer moves the moments to the plate surface and sets the origin explicitly, so a standard reader (ezc3d, the library OpenSim uses) puts the centre of pressure within half a millimetre of the CSV (measured).
 

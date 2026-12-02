@@ -8,6 +8,7 @@
     movetrics-fdt nokov-record --serial COM3              # FDT takes cut by NOKOV XINGYING's start/stop (docs/24)
     movetrics-fdt nokov-analog-setup                      # the FDT's analog outputs as a XINGYING force plate
     movetrics-fdt nokov-stream --server 10.1.1.198        # XINGYING's SDK stream (NOKOV's library, experimental)
+    movetrics-fdt merge-c3d take.c3d take-fdt.c3d         # the FDT's plates into a camera system's C3D (docs/25)
 """
 
 from __future__ import annotations
@@ -83,7 +84,82 @@ def _parser() -> argparse.ArgumentParser:
     stream.add_argument("--seconds", type=float, default=0.0, help="stop after this many seconds (default: Ctrl-C)")
     stream.add_argument("--wait-force-plates", type=int, metavar="MS",
                         help="call the library's WaitForForcePlateInit with this value after connecting")
+    _merge_parser(commands)
     return parser
+
+
+def _merge_parser(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    merge = commands.add_parser("merge-c3d", help="add the FDT's plates to a camera system's C3D of the same take",
+                                description="One C3D with the camera's markers untouched and the FDT's plates as "
+                                            "standard force platforms, with how the clocks were lined up and how "
+                                            "well (docs/25). Needs ezc3d: pip install 'movetrics-fdt[c3d]'.")
+    merge.add_argument("camera", help="the camera system's .c3d of the take")
+    merge.add_argument("fdt", help="the FDT recording of the same take: this SDK's .c3d or .csv, or a Studio export")
+    merge.add_argument("-o", "--out", help="the combined file (default: <camera>-movetrics.c3d next to the camera file)")
+    merge.add_argument("--check", action="store_true", help="say what the merge would do and write nothing")
+    merge.add_argument("--setup", metavar="JSON", help="plate setup saved from an earlier take with taps (--save-setup)")
+    merge.add_argument("--save-setup", metavar="JSON", help="save where the plates lie and which way round (needs taps)")
+    merge.add_argument("--corners", action="append", default=[], metavar="PLATE=A,B,C,D",
+                       help="the four corner markers of a plate, any order; repeat per plate (default: found by shape)")
+    merge.add_argument("--marker-height", type=float, default=0.0, metavar="MM",
+                       help="how far the corner markers' centres sit above the plate's top (default 0)")
+    merge.add_argument("--up", default="auto", help="the lab's up axis: auto (default), x, y, z, -x, -y or -z")
+    merge.add_argument("--align", default="auto", choices=("auto", "edges", "taps", "trigger", "offset"),
+                       help="how to line up the clocks (default auto: edges, then taps, then XINGYING's trigger)")
+    merge.add_argument("--fdt-start-ms", type=float, metavar="MS",
+                       help="line up by hand: the FDT's first sample this many ms after the camera file's first frame")
+    merge.add_argument("--edge", default="sync_in_rise", help="the FDT event that carries the camera's sync pulses")
+    merge.add_argument("--edge-delay-ms", type=float, default=0.0, metavar="MS",
+                       help="the camera's sync output delay after its frame 0, if you measured it (default 0)")
+    merge.add_argument("--tap-marker", help="the rod's tip marker (default: a marker named like rod, tap, tip or wand)")
+    merge.add_argument("--rod-top-marker", help="a second rod marker, near its top, for the slanted-push check")
+    merge.add_argument("--analog-rate", type=float, metavar="HZ",
+                       help="analog rate for a camera file without analog channels (default: the camera rate's "
+                            "smallest multiple at or above the FDT rate)")
+    merge.add_argument("--fill-gaps", action="store_true", help="bridge holes in the FDT recording by straight lines")
+    merge.add_argument("--force", action="store_true", help="write even when the verdict is REJECTED (errors stay in the file)")
+    merge.add_argument("--json", action="store_true", help="print the report as JSON")
+
+
+def _merge_c3d(args: argparse.Namespace) -> int:
+    import importlib.util
+    from pathlib import Path
+
+    if importlib.util.find_spec("ezc3d") is None or importlib.util.find_spec("numpy") is None:
+        print("error: merge-c3d needs ezc3d and numpy: pip install \"movetrics-fdt[c3d] @ "
+              "git+https://github.com/movetrics/sdk#subdirectory=python\"", file=sys.stderr)
+        return 2
+    from .mocap import MergeError, merge_c3d
+
+    corners = {}
+    for item in args.corners:
+        plate, _, names = item.partition("=")
+        if not plate.strip().isdigit() or len(names.split(",")) != 4:
+            print(f"error: --corners takes PLATE=A,B,C,D, got {item!r}", file=sys.stderr)
+            return 2
+        corners[int(plate)] = [name.strip() for name in names.split(",")]
+    camera = Path(args.camera)
+    out = None if args.check else Path(args.out) if args.out else camera.with_name(f"{camera.stem}-movetrics.c3d")
+    report_path = None if out is None else Path(str(out) + ".merge.json")
+    try:
+        report = merge_c3d(camera, args.fdt, out, setup=args.setup, corners=corners or None,
+                           marker_height_mm=args.marker_height, lab_up=args.up, align=args.align,
+                           fdt_start_ms=args.fdt_start_ms, edge_event=args.edge, edge_delay_ms=args.edge_delay_ms,
+                           tap_marker=args.tap_marker, rod_top_marker=args.rod_top_marker,
+                           analog_rate_hz=args.analog_rate, fill_gaps=args.fill_gaps, save_setup=args.save_setup,
+                           report_path=report_path, force=args.force)
+    except MergeError as error:
+        report = error.report
+        if report is None:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+    except (OSError, KeyError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    print(report.to_json() if args.json else report.text())
+    if report_path is not None and report_path.exists() and not args.json:
+        print(f"Report   {report_path}")
+    return 2 if report.verdict == "REJECTED" else 0
 
 
 def _nokov(args: argparse.Namespace) -> int:
@@ -261,6 +337,8 @@ def _relay(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "merge-c3d":
+        return _merge_c3d(args)
     if args.command == "lsl-relay":
         return _relay(args)
     if args.command.startswith("nokov-"):
