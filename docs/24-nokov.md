@@ -38,6 +38,8 @@ With `--lsl` the FDT is also published on LSL (chapter 22) and each trigger beco
 
 In Python, `TakeCutter` cuts takes from any stream of samples, `TriggerListener` receives the messages and `record_takes()` combines both with `FdtClient.samples()`; `parse_capture_message()` reads one message.
 
+**With XINGYING's own C3D of the take**, `movetrics-fdt merge-c3d` writes one file with XINGYING's markers and the FDT's plates, placed from corner markers and lined up by rod taps, a SYNC IN cable or the trigger's FDT time from `<take>.nokov.json` ([chapter 25](25-motion-capture.md)).
+
 **For Movetrics Cloud**, upload the C3D takes: with the simulator they imported with one question, which way is up (16 November 2026). CSV takes are read too, but the Cloud then asks for the force unit, because the units are in the `.csv.json` beside the file.
 
 Status: the unit tests read the 4.7 manual's four example messages and the 4.6 manual's three that differ, byte for byte, UTF-8 and GBK take names, repeated, stray and hostile datagrams. End to end over local UDP with the simulator at 1,000 frames per second per plate, a take of 2.16 s held 2,162 samples per plate (simulated). Not yet run with XINGYING.

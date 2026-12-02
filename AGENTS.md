@@ -21,6 +21,7 @@ Context for AI coding agents (Claude Code, Cursor, Copilot, ChatGPT, Codex and o
 | Recording next to EMG, EEG or cameras | Lab Streaming Layer: `LslBridge` (Python), `movetrics.LslBridge` (MATLAB), `LslRelay` with `movetrics-fdt lsl-relay` (a web page); the sync modes, `sync.align` | `docs/22-lsl-and-sync.md`, `examples/python/lsl_stream.py`, `matlab/examples/lsl_stream.m` |
 | Voltages recorded from the FDT's analog outputs | `movetrics_fdt.analog.to_vocabulary` | `docs/23-analog-outputs.md` |
 | NOKOV XINGYING motion capture | `movetrics-fdt nokov-record` (a file per XINGYING take, cut in FDT time), `nokov-control` (start and stop XINGYING), `nokov-analog-setup` (the analog outputs as a XINGYING plate); `movetrics_fdt.nokov`; XINGYING's own stream through NOKOV's library, experimental: `movetrics_fdt.nokov_sdk`, `nokov-stream` | `docs/24-nokov.md` |
+| The plates in a camera system's C3D (Vicon, Qualisys, OptiTrack, NOKOV) | `movetrics-fdt merge-c3d camera.c3d fdt.c3d`, `movetrics_fdt.mocap.merge_c3d`: one file, markers untouched, plates as TYPE-2 force platforms, a report with the verdict, the time method and its uncertainty | `docs/25-motion-capture.md` |
 | A client in another language | the specification and the vectors | the firmware, `vectors/README.md` |
 
 If the user has no FDT, or you cannot reach one, **build against the simulator**. It speaks the real protocol:
@@ -84,6 +85,7 @@ Start-on-trigger, SYNC OUT and event frames (`Event` items: `sync_in_rise`, `syn
 - **CSV** (`write_csv`): one row per sample time, columns from `wide_columns()`, plus `name.csv.json` beside it with units, gaps, events and the source. Keep the JSON with the CSV.
 - **C3D** (`write_c3d`): force platform type 2, moments moved to the plate surface, ORIGIN (0, 0, 0), N·mm, as Visual3D, OpenSim (ezc3d) and Mokka expect. Read back with ezc3d, the CoP lands within 0.3 mm rms of Studio's CSV (measured).
 - **OpenSim .mot** (`write_mot`): external loads in OpenSim's axes (y up). Map plates to bodies in OpenSim's ExternalLoads file.
+- **A camera system's C3D with the plates added** (`movetrics-fdt merge-c3d`): the camera's markers untouched, each plate a TYPE-2 platform placed from corner markers, the clocks lined up by SYNC IN edges, rod taps or XINGYING's trigger. Its verdict (`PASS`, `PASS_WITH_WARNINGS`, `REJECTED`) and its time uncertainty are measured in that take only; pass them on to the user as they are. Not yet run with a real FDT next to a camera system.
 - Studio's own C3D puts the plate origin 30 mm below the surface; a standard reader then misplaces the CoP by 26 to 51 mm (measured). Prefer Studio's CSV, or re-write through this SDK.
 
 ## 8. Testing what you build
@@ -115,6 +117,7 @@ Say what you ran and on what: **measured** (a real FDT or a real recording), **s
 | LSL, sync, clock alignment | `docs/22-lsl-and-sync.md` |
 | Analog outputs | `docs/23-analog-outputs.md` |
 | NOKOV XINGYING | `docs/24-nokov.md` |
+| Plates into a camera system's C3D: placement, time alignment, the merge report | `docs/25-motion-capture.md` |
 | Simulator | `docs/20-simulator.md` |
 | Which firmware does what | `contracts/firmware-capabilities.v1.json`, `COMPATIBILITY.md` |
 | Cloud API | `contracts/movetrics-public-api-v1.json` (OpenAPI), `python/movetrics_fdt/cloud.py` |
