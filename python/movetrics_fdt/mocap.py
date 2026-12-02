@@ -1746,6 +1746,12 @@ def _assign(report: MergeReport, plates: Sequence[int], found: Sequence[_Rectang
                 report.plates.append({**placement.to_dict(), "taps": 0, "c3d_plate": None})
                 placements.append(placement)
                 continue
+            free = [j for j in range(len(found)) if j not in chosen.values()]
+            if len(free) > 1:
+                # Several plate-sized rectangles and nothing that ties this FDT plate to one of them.
+                raise MergeError(f"plate {plate}: {len(free)} plate-sized rectangles of markers and nothing says which "
+                                 "one is this plate. Tap each plate with the rod, name its corner markers, or give a "
+                                 "setup file")
             raise MergeError(f"plate {plate} has load data but no corner markers were found for it"
                              + (" (no plate-sized rectangle of still markers)" if not found else ""))
         rect = found[k]

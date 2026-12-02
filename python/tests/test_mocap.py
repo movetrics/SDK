@@ -173,6 +173,14 @@ class MergeTests(unittest.TestCase):
         self.assertTrue(any("200 mm from it" in w for w in report.warnings), report.warnings)
         self.assertEqual(report.verdict, "PASS_WITH_WARNINGS")
 
+    def test_two_plates_without_taps_names_or_setup_say_what_is_missing(self) -> None:
+        take = tap_take(taps=[Tap(1.0, 1, 0.1, 0.2), Tap(2.0, 2, -0.1, 0.2)], tip_name="LHEE", top_name=None,
+                        plates=[TruePlate(1, (400.0, 250.0), 0.0), TruePlate(2, (900.0, 250.0), 0.0)])
+        camera = take.write_camera(self.dir / "two.c3d")
+        with self.assertRaises(mocap.MergeError) as refused:
+            mocap.merge_c3d(camera, take.recording(), None, fdt_start_ms=-500.0)
+        self.assertIn("nothing says which one is this plate", str(refused.exception))
+
     def test_plates_are_told_apart_and_turned_by_their_taps(self) -> None:
         taps = [Tap(1.0, 1, 0.12, 0.22), Tap(1.8, 2, -0.1, 0.2), Tap(2.7, 1, -0.12, -0.2), Tap(3.5, 2, 0.13, -0.21),
                 Tap(4.4, 1, 0.1, -0.25), Tap(5.2, 2, -0.12, -0.22)]
