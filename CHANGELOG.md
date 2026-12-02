@@ -2,6 +2,13 @@
 
 All notable changes to the Movetrics SDK. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## Unreleased (2026-12-02): XINGYING 4.6's capture messages are read too
+
+- **Take sync with XINGYING 4.6**: the 4.5 and 4.6 manuals write the path field of the Remote Trigger and Remote Control messages as `<Database Path VALUE=…>` (two words, not well-formed XML), and one 4.6 example has `< Delay`; the 4.7 manual writes `DatabasePath`. `parse_capture_message()` now repairs both, so `nokov-record` cuts a take whichever spelling XINGYING sends. Before, such a message was refused and no take was cut. The field is always called `DatabasePath`, and each repair is listed in the message's warnings.
+- **Remote Control**: `nokov-control start --spaced-path` (Python: `capture_start_message(..., path_element="Database Path")`) sends the path the 4.6 way, for a XINGYING that ignores `DatabasePath`. The default is unchanged.
+- **[Chapter 24](docs/24-nokov.md)**: checked against the 4.6 manual; names its Enable AD option; the on-site check list starts with the manual's four-corner marker check.
+- Tested: the 4.6 manual's three differing examples byte for byte (same fields as the 4.7 examples), and a take cut from the 4.6 trigger pair in a unit test. Not yet run with XINGYING.
+
 ## 0.3.4 (2026-11-29): the Cloud token stays on https, and status reads are bounded
 
 - **Cloud token**: Python `CloudClient` and MATLAB `movetrics.Cloud` require an https base URL (plain http only for a local test server on `localhost`, `127.0.0.1` or `[::1]`). Python `CloudClient` refuses a redirect to another scheme, host or port instead of following it, so the bearer token is never sent outside the base URL's origin ([chapter 18](docs/18-export-formats.md), section 6). The MATLAB example keeps `MOVETRICS_TOKEN` in the environment, never in `startup.m`.
