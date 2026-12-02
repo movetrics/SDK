@@ -15,7 +15,7 @@ The Movetrics SDK lets you talk to a Movetrics Force Data Terminal (FDT) from yo
 
 ## The hardware in a few lines
 
-- The FDT controller gathers the measurements of one or two F1-3D force plates. Each plate is 35 x 60 cm.
+- The FDT controller gathers the measurements of the F1-3D force plates connected to it. Each plate is 35 x 60 cm.
 - It streams one 24-byte frame per plate and per sample. Each frame holds three forces, three moments and a 32-bit time stamp. The default rate is 1,000 frames per second per plate from firmware 1.2.8.8 (500 before); a host can set 50 to 2,000.
 - USB: a USB-C cable to an FTDI FT232R, at 1,500,000 baud, 8 data bits, no parity, one stop bit (8N1), no flow control.
 - Bluetooth LE: a bridge on the controller relays the same bytes over a Nordic UART service.
@@ -28,6 +28,8 @@ Both links carry the same frames. [02-transports.md](02-transports.md) has the d
 2. Read [19-vocabulary-and-units.md](19-vocabulary-and-units.md) for the names, units and frames that every client shares.
 3. Read [20-simulator.md](20-simulator.md) to build and test a client without hardware.
 4. Read chapters 03 to 06 when you need the exact bytes.
+
+Adding the FDT to your own motion capture or analysis software? Read chapters 02, 03, 04 and 05 in that order, check your parser against the test vectors, and develop against the simulator. [24-nokov.md](24-nokov.md), section 24.7, lists what a driver needs on one page.
 
 ## Chapters in this repository
 
@@ -58,6 +60,6 @@ Every statement says where it comes from:
 - **vector**: covered by the test vectors in [../vectors/](../vectors/);
 - **simulated**: produced by a host test or by the simulator, not by a device.
 
-A statement with none of these sources says it has not been measured yet. The specification describes controller firmware 1.2.8.0, which was checked by reading its code and by simulation tests. It has not been run on hardware. Conformance results are in [../CONFORMANCE.md](../CONFORMANCE.md). Every row there was run on simulated and recorded bytes, and none against a real controller.
+A statement with none of these sources says it has not been measured yet. The specification describes controller firmware 1.2.8.0, read from its code and checked by simulation tests. The Python client has streamed from a real FDT over USB, two plates at 2,000 frames per second each without a lost frame, and over Bluetooth (measured). The conformance results in [../CONFORMANCE.md](../CONFORMANCE.md) were run on simulated and recorded bytes.
 
 Do not send commands marked "do not send" in [04-host-commands.md](04-host-commands.md). They erase flash, reset the controller or start a firmware update.

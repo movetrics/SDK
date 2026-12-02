@@ -2,7 +2,7 @@
 
 Public edition of the SDK specification. Statements are marked code (read in the firmware), measured (seen on a device) or vector (covered by the test vectors).
 
-This chapter describes controller firmware 1.2.8.0 and bridge firmware 1.3.1.0. The controller's host port code is the same as in 1.2.6.5. Firmware 1.2.8.0 has not been run on hardware. Everything below that concerns it is code, not measured. Facts that no source shows are marked not yet measured.
+This chapter describes controller firmware 1.2.8.0 and bridge firmware 1.3.1.0. The controller's host port code is the same as in 1.2.6.5. Statements without a mark are read from the firmware's code; facts that no source shows are marked not yet measured.
 
 Every host reaches the controller over one of two byte pipes. Both run at 1,500,000 baud by default, 8N1, with no flow control (code).
 
@@ -13,7 +13,7 @@ The controller treats the two ports alike, with two exceptions a client must kno
 
 The bridge is a transparent byte relay. It forwards bytes only while one phone is subscribed to its notify characteristic. At other times it discards controller output.
 
-A phone client that is known to work uses the connect sequence in section 2.6. Use it as the reference for a new BLE client. Browser transports are (section 2.11).
+A phone client that is known to work uses the connect sequence in section 2.6. Use it as the reference for a new BLE client. Browser transports (Web Serial and Web Bluetooth) are in section 2.11.
 
 The frame layout is in [03-host-link-framing.md](03-host-link-framing.md) and is not repeated here.
 
