@@ -15,7 +15,7 @@ The Movetrics SDK lets you talk to a Movetrics Force Data Terminal (FDT) from yo
 
 ## The hardware in a few lines
 
-- The FDT controller gathers the measurements of one or two F1-3D force plates. Each plate is 35 x 60 cm.
+- The FDT controller gathers the measurements of the F1-3D force plates connected to it. Each plate is 35 x 60 cm.
 - It streams one 24-byte frame per plate and per sample. Each frame holds three forces, three moments and a 32-bit time stamp. The default rate is 1,000 frames per second per plate from firmware 1.2.8.8 (500 before); a host can set 50 to 2,000.
 - USB: a USB-C cable to an FTDI FT232R, at 1,500,000 baud, 8 data bits, no parity, one stop bit (8N1), no flow control.
 - Bluetooth LE: a bridge on the controller relays the same bytes over a Nordic UART service.

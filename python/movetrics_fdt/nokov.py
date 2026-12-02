@@ -655,7 +655,7 @@ def format_worksheet(sheet: dict[str, Any]) -> str:
               f"Candidate B: {derived['candidate_b']}.", f"Signs: {derived['signs']}.",
               f"Plate size: {derived['plate_size_mm']['x_width']} mm (x) by {derived['plate_size_mm']['y_length']} mm (y). "
               f"NI range: +/-{derived['ni_range_v']} V. {derived['firmware'][:1].upper()}{derived['firmware'][1:]}.", "",
-              "Not settled by XINGYING's manual:"]
+              "To confirm with NOKOV:"]
     lines += [f"  - {item}" for item in sheet["unknown"]]
     lines += ["", "Check on site before use:"]
     lines += [f"  {n}. {item}" for n, item in enumerate(sheet["check"], start=1)]

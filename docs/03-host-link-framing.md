@@ -2,7 +2,7 @@
 
 Public edition of the SDK specification. Statements are marked code (read in the firmware), measured (seen on a device) or vector (covered by the test vectors).
 
-This chapter describes controller firmware 1.2.8.0. Byte sequences and CRC values were recomputed with CRC-16/CCITT-FALSE in Python, and the worked examples say so. Nothing here was run on a device. Firmware 1.2.8.0 has not been run on hardware. Its host framing code is the same as in 1.2.6.5.
+This chapter describes controller firmware 1.2.8.0. Byte sequences and CRC values were recomputed with CRC-16/CCITT-FALSE in Python, and the worked examples say so. Its host framing code is the same as in 1.2.6.5, and the Python client that uses this framing has streamed from a real FDT with firmware 1.2.8.24 (measured).
 
 Every host request and every reply uses one envelope: a two-byte header, a platform and a pad address, a command code, an optional payload, a CRC-16/CCITT-FALSE over bytes 2 to n-5, and the end marker `04 04`. Requests start with `FE ED`. Replies start with `BE EF`. The 24-byte stream frame is a reply with command 0x01.
 

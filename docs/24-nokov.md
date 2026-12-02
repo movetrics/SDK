@@ -89,11 +89,11 @@ Mz     0     0     0     0     0    72
 
 Candidate B is the plain diagonal (200, 200, 800, 72, 72, 72) with the plate origin 30 mm below the top surface, if XINGYING offers an origin field; its sign convention for that field is not documented. Signs are the FDT's wire signs, the frame of the type-2 plates in the SDK's C3D files: Fy and Mx have the opposite sign to Movetrics Studio's CSV (chapter 19).
 
-**Not settled by XINGYING's manual:** which plate type fits a six-channel conditioned plate (no generic type is documented; the AMTI and Bertec analog types take six channels and a matrix); whether its matrix takes moments per volt in N·m or N·mm; the axis convention of the chosen type and how the plate is oriented in the lab; whether an origin field exists; and which way the FDT plate's +x and +y point relative to its cable connector.
+**To confirm with NOKOV:** which plate type fits a six-channel conditioned plate (no generic type is documented; the AMTI and Bertec analog types take six channels and a matrix); whether its matrix takes moments per volt in N·m or N·mm; the axis convention of the chosen type and how the plate is oriented in the lab; whether an origin field exists; and which way the FDT plate's +x and +y point relative to its cable connector.
 
 **Check on site before use:**
 
-1. Set Force Units to newtons (Force Plate Data window). Zero with the plates empty, with XINGYING's Zeroing Option or by subtracting each channel's empty mean: the FDT's analog zero differs per unit by up to tens of mV, and 58 mV is 46 N of Fz. The manual gives two different defaults for zeroing, so check which one is set.
+1. Set Force Units to newtons (Force Plate Data window). Zero with the plates empty, with XINGYING's Zeroing Option or by subtracting each channel's empty mean: the FDT's analog zero differs per unit by up to tens of mV, and 58 mV is 46 N of Fz. Check which zeroing default is set.
 2. Stick a marker on each of the plate's four corners (the 4.6 manual's own check): in XINGYING's 3D view the four markers sit on the drawn plate's corners. If not, correct the plate's position and direction first.
 3. A known weight at the plate centre: Fz reads the weight (within the 1.8 % gain tolerance), Fx and Fy near 0, the centre of pressure at the plate centre.
 4. Move the weight 100 mm along the long side, then 100 mm along the short side: the centre of pressure moves 100 mm the same way in XINGYING. The wrong way means the plate is rotated in XINGYING or a moment row has the wrong sign; 1,000 times too little or too much means the moment unit is wrong.

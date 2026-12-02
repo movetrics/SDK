@@ -3,7 +3,7 @@ title: Plates in your camera's C3D
 description: One command puts the FDT's plates into the C3D of a motion capture system, placed in the lab and lined up in time.
 ---
 
-Your camera system (Vicon, Qualisys, OptiTrack, NOKOV and others) writes the markers to a C3D file; the FDT records the forces. One command makes one file of the two: the camera file as it was, plus the plates as standard force platforms in the camera's lab frame, so Visual3D, OpenSim and other C3D readers compute the force and the centre of pressure where the plate really is.
+Your camera system (NOKOV, OptiTrack, Qualisys, Vicon and others) writes the markers to a C3D file; the FDT records the forces. One command makes one file of the two: the camera file as it was, plus the plates as standard force platforms in the camera's lab frame, so Visual3D, OpenSim and other C3D readers compute the force and the centre of pressure where the plate really is.
 
 ```sh
 pip install "movetrics-fdt[c3d] @ git+https://github.com/movetrics/sdk#subdirectory=python"
