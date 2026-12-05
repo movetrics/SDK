@@ -172,7 +172,7 @@ A driver inside XINGYING would read the FDT over USB like the serial force plate
 | Axes and origin | Plate 350 mm by 600 mm; moments about a point 30 mm below the top surface | chapter 19 |
 | Camera sync | On FDTs with a sync jack: start on a rising SYNC IN edge, and every edge as an event frame in the stream (SET_SYNC_MODE 0x28) | chapters 04 and 22 |
 | Plate geometry | Each plate's size, place and turn in XINGYING's plate file, `forceplate.ini` | 24.7.1 |
-| Testing without hardware | Byte test vectors for a parser; the simulator with one to four plates on a COM port (`--serial`, with a virtual pair such as com0com on Windows), a pseudo-terminal (`--pty`) or TCP | chapters 15 and 20 |
+| Testing without hardware | Byte test vectors for a parser; the simulator with two plates, or four with `--plates 4`, on a COM port (`--serial`, with a virtual pair such as com0com on Windows), a pseudo-terminal (`--pty`) or TCP | chapters 15 and 20 |
 
 The reference clients in Python, TypeScript, MATLAB and C++ are complete implementations under Apache-2.0. The C++ client (24.7.2) is the closest starting point for a driver.
 

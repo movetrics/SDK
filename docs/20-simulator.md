@@ -46,7 +46,7 @@ asyncio.run(main())
 | START: one placeholder per plate with stamp 0, then frames on the grid of 10,000 / rate ticks | all | code, doc 05 section 6 |
 | STOP: ACK from address 0xFF | all | code |
 | GET_STATUS: general record plus one per plate, 86 bytes, battery 255 | all | code |
-| One to four plates (`--plates`, default 2): one START placeholder and one status record per plate, frames for each plate on the same grid; with three or four, a second person of the same weight stands on plates 3 and 4 | all | doc 05 section 14 |
+| Plates on the chain (`--plates N`, default 2): one START placeholder and one status record per plate, frames for each plate on the same grid; with three or four, a second person of the same weight stands on plates 3 and 4 | all | doc 05 section 14 |
 | KEEP_ALIVE 0x26: sleep interval, no reply; capped at 300 s on 1.2.8.9 and later | all | code, measured |
 | Sleep after the last command (600 s or 300 s); the first command wakes it; START waits about 4.6 s for the pads on 1.2.8.10 and later | all | measured on a real FDT (20 Oct) |
 | Every other code, including calibration and tare: NACK 7. A script that works here cannot write anything on a real FDT that the simulator would not have refused | all | deliberate |

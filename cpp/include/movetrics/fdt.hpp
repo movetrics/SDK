@@ -149,7 +149,7 @@ inline constexpr std::size_t kFirmwareVersionLength = 38;
 inline constexpr std::size_t kSyncModeLength = 26;
 inline constexpr std::size_t kStatusRecordLength = 86;       // with batterySOC
 inline constexpr std::size_t kStatusRecordLengthNoSoc = 85;  // the older layout without it
-inline constexpr std::size_t kStatusMaxRecords = 5;          // the general record and up to four plates
+inline constexpr std::size_t kStatusMaxRecords = 5;          // the most a reply holds: the general record, then plates
 inline constexpr std::uint8_t kEventAddress = 0xFD;          // event frames come from the controller itself
 inline constexpr std::uint8_t kEventCode = 0x0E;
 

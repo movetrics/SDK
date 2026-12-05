@@ -98,7 +98,7 @@ A native connection gives motion capture or analysis software the forces with on
 - **Plate.** Each F1-3D plate is 350 mm by 600 mm. The axes and the origin are in [Units and axes](../../concepts/units-and-axes/).
 - **Plate file.** `movetrics-fdt nokov-forceplate-ini --plate 0,300 --plate 400,300 --out forceplate.ini` writes each plate's size, place and turn in the format of XINGYING's plate file ([reference, section 24.7.1](../../reference/24-nokov/)).
 - **C++.** A C++17 client with a sample program, and the conversions from the FDT's frames to the forms XINGYING reads for a digital plate: [C++ in 5 minutes](../cpp/).
-- **Without hardware.** Byte test vectors check a parser offline, and the [simulator](../simulator/) is a virtual FDT that speaks the same protocol over TCP, a COM port (with a virtual pair such as com0com on Windows) or a pseudo-terminal, with one to four plates. Reference clients in Python, TypeScript, MATLAB and C++ show a complete implementation.
+- **Without hardware.** Byte test vectors check a parser offline, and the [simulator](../simulator/) is a virtual FDT that speaks the same protocol over TCP, a COM port (with a virtual pair such as com0com on Windows) or a pseudo-terminal, with two plates or four. Reference clients in Python, TypeScript, MATLAB and C++ show a complete implementation.
 
 Start with the [reference overview](../../reference/00-overview/), then [framing](../../reference/03-host-link-framing/), [commands](../../reference/04-host-commands/) and the [measurement stream](../../reference/05-measurement-stream/).
 
