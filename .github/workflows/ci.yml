@@ -116,7 +116,7 @@ jobs:
   cpp-macos:
     # The C++ client with Apple Clang: the macOS serial code (IOSSIOSPEED for 1,500,000 baud) and the same tests,
     # the serial end-to-end run over a pseudo-terminal included.
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
