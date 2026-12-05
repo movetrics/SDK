@@ -28,6 +28,7 @@ export default defineConfig({
           { label: 'Excel in 5 minutes', slug: 'start/excel' },
           { label: 'Python in 5 minutes', slug: 'start/python' },
           { label: 'MATLAB in 5 minutes', slug: 'start/matlab' },
+          { label: 'C++ in 5 minutes', slug: 'start/cpp' },
           { label: 'Record with EMG and cameras', slug: 'start/emg-and-cameras' },
           { label: 'Plates in your camera\'s C3D', slug: 'start/camera-c3d' },
           { label: 'Work with NOKOV XINGYING', slug: 'start/nokov' },

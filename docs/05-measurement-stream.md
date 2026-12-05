@@ -529,7 +529,7 @@ All inferred from code, none measured yet. An edge is timed by the cycle counter
 
 ### 13.5 Vectors
 
-`python/tests/fixtures/sync_events.json` holds event frames of every type and two GET_SYNC_MODE replies, written by the firmware's own encoder. The Python, TypeScript and MATLAB clients decode every case in their tests.
+`python/tests/fixtures/sync_events.json` holds event frames of every type and two GET_SYNC_MODE replies, written by the firmware's own encoder. The Python, TypeScript, MATLAB and C++ clients decode every case in their tests (the C++ tests read the same file from `vectors/sync_events.json`).
 
 ## 14. Four plates
 

@@ -87,7 +87,11 @@ def _wrench(fx: float, fy: float, fz: float, cop_x: float, cop_y: float) -> tupl
 
 @dataclass
 class Synthetic(Signal):
-    """kind: "stand" (sway around the plate centres), "cmj" (a jump every period_s), "empty" (noise only)."""
+    """kind: "stand" (sway around the plate centres), "cmj" (a jump every period_s), "empty" (noise only).
+
+    One person stands on plates 1 and 2. With four plates (plates = (1, 2, 3, 4)) a second person of the same weight
+    stands on plates 3 and 4, swaying like the first.
+    """
 
     kind: str = "stand"
     bodyweight_n: float = BODYWEIGHT_N
@@ -123,7 +127,7 @@ class Synthetic(Signal):
 
     def values(self, plate: int, t: float) -> tuple[float, ...]:
         total = self._total(t)
-        share = 0.5 + (0.02 if plate == 1 else -0.02) * math.sin(2 * math.pi * 0.3 * t)
+        share = 0.5 + (0.02 if plate % 2 == 1 else -0.02) * math.sin(2 * math.pi * 0.3 * t)
         fz = total * share + self._random.gauss(0.0, self.noise_n)
         fx = 0.02 * fz * math.sin(2 * math.pi * 0.5 * t) + self._random.gauss(0.0, self.noise_n)
         fy = 0.015 * fz * math.cos(2 * math.pi * 0.4 * t) + self._random.gauss(0.0, self.noise_n)

@@ -200,6 +200,102 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(first.mx, rec.columns["p1_MomentX"][index])
 
 
+class PulseDriverTests(unittest.TestCase):
+    def test_late_wakeups_keep_every_edge_at_its_time(self):
+        from movetrics_fdt.__main__ import pulse_driver
+        fdt = VirtualFdt("sync")
+        fdt.feed(host(0x28, payload=bytes((0x08, 0, 0, 0, 0, 0))), 0.0)
+        fdt.feed(host(0x01, 0xFF, 0xFF), 0.0)
+        tick = pulse_driver(0.5)
+        replies = []
+        decoder = StreamDecoder(on_reply=replies.append)
+        now = 0.0
+        while now < 2.2:  # the loop wakes every 16 ms, longer than the 5 ms pulse
+            tick(fdt, now)
+            decoder.push(fdt.advance(now))
+            now += 0.016
+        # The edge time is the stamp (0.1 ms) plus offset_us, so it holds the exact edge to the microsecond.
+        events = [(r.event_type, r.timeStamp / 1e4 + r.offset_us / 1e6) for r in replies if isinstance(r, EventFrame)]
+        rises = [t for kind, t in events if kind == 1]
+        falls = [t for kind, t in events if kind == 2]
+        for got, want in zip(rises + falls, [0.0, 0.5, 1.0, 1.5, 2.0, 0.005, 0.505, 1.005, 1.505, 2.005]):
+            self.assertAlmostEqual(got, want, delta=2e-6)
+        self.assertEqual((len(rises), len(falls)), (5, 5))
+
+
+class FourPlateTests(unittest.TestCase):
+    def test_four_plates_answer_status_and_stream_four_frames_per_tick(self):
+        signal = Synthetic("stand")
+        signal.plates = (1, 2, 3, 4)
+        fdt = VirtualFdt("1.2.8.20", signal)
+        fdt.feed(host(0x22), 0.0)
+        _, replies = run(fdt, 0.0)
+        self.assertEqual([r.platform_address for r in replies], [0, 1, 2, 3, 4])
+        fdt.feed(host(0x01, 0xFF, 0xFF), 0.0)
+        frames, _ = run(fdt, 0.1)
+        self.assertEqual([f.platform_address for f in frames[:8]], [1, 2, 3, 4, 1, 2, 3, 4])
+        samples = [o for o in SampleConverter(1000).convert(frames) if isinstance(o, Sample)]
+        # Two people of 750 N: one on plates 1 and 2, one on plates 3 and 4.
+        for pair in ((1, 2), (3, 4)):
+            total = sum(s.fz for s in samples if s.plate in pair) / (len(samples) / 4)
+            self.assertAlmostEqual(total, 750, delta=10)
+
+    def test_command_line_plates_option_reaches_the_signal(self):
+        from movetrics_fdt.__main__ import _parser
+        args = _parser().parse_args(["simulate", "--tcp", "0", "--plates", "4"])
+        self.assertEqual(args.plates, 4)
+        import contextlib
+        import io
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            _parser().parse_args(["simulate", "--tcp", "0", "--plates", "5"])
+
+
+@unittest.skipUnless(hasattr(__import__("os"), "openpty"), "needs a pseudo-terminal pair (Linux, macOS)")
+class SerialPortTests(unittest.TestCase):
+    def test_serve_serial_answers_on_a_port(self):
+        try:
+            import serial  # noqa: F401
+        except ImportError:
+            self.skipTest("pyserial is not installed")
+        import os
+        import tty
+
+        from movetrics_fdt.simulator_io import serve_serial
+
+        master, slave = os.openpty()
+        tty.setraw(master)
+        path = os.ttyname(slave)
+
+        async def scenario():
+            ready = asyncio.get_running_loop().create_future()
+            task = asyncio.ensure_future(serve_serial(lambda: VirtualFdt("1.2.8.20"), path,
+                                                      ready=lambda port: ready.set_result(port)))
+            await ready
+            os.write(master, host(0x23))
+            replies = []
+            decoder = StreamDecoder(on_reply=replies.append)
+            os.set_blocking(master, False)
+            for _ in range(200):
+                await asyncio.sleep(0.005)
+                try:
+                    decoder.push(os.read(master, 4096))
+                except BlockingIOError:
+                    pass
+                if replies:
+                    break
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            return replies
+
+        try:
+            replies = asyncio.run(scenario())
+        finally:
+            os.close(master)
+            os.close(slave)
+        self.assertEqual(replies[0].stm32FW, "1.2.8.20")
+
+
 async def start_server(profile, **kwargs):
     loop = asyncio.get_running_loop()
     ready = loop.create_future()

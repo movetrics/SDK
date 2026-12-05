@@ -16,7 +16,7 @@ Everything here follows XINGYING's public manual (versions 4.6 and 4.7, in Engli
 | XINGYING started and stopped by your program | [Remote Control](#start-and-stop-xingying-from-your-program) | One command or one Python call per take |
 | The plates in XINGYING's 3D view, graphs and export | [Analog outputs](#the-plates-inside-xingying) | The plates as XINGYING force plates, through an NI USB-6218 or USB-6225 |
 | XINGYING's markers and force plates in Python | [NOKOV's SDK library](#xingyings-stream-in-python) | Live frames in your program |
-| The FDT as a native device in your software | [The FDT protocol](#read-the-fdt-natively) | A direct USB connection, no analog card |
+| The FDT as a native device in your software | [The FDT protocol](#read-the-fdt-natively) | A direct USB connection, no analog card, and a C++ client to start from |
 
 Install the SDK once, on the computer the FDT is plugged into:
 
@@ -85,7 +85,7 @@ movetrics-fdt nokov-sdk-check                    # checks the library before use
 movetrics-fdt nokov-stream --server 10.1.1.198   # the address shown in XINGYING's data broadcast panel
 ```
 
-Before it connects, `nokov-sdk-check` confirms that the library's data layout is the one the SDK reads, and the SDK refuses a library that differs.
+Before it connects, `nokov-sdk-check` confirms that the library's data layout is one the SDK reads, and the SDK refuses a library that differs. With a library from NOKOV's SDK 4.1.0, XINGYING's analog channels also come through, the force plates' channels for every sub-frame of a camera frame, and so do its notices, such as a new frame rate.
 
 ## Read the FDT natively
 
@@ -96,18 +96,21 @@ A native connection gives motion capture or analysis software the forces with on
 - **Data.** One 24-byte frame per plate and sample: the plate's address, a 32-bit time stamp in 0.1 ms steps, then Fx, Fy, Fz in newtons and Mx, My, Mz in newton-metres as 16-bit integers, protected by a CRC-16.
 - **Sync.** On FDTs with a sync jack, the SYNC IN input takes a TTL edge, for example a camera system's sync output, and a host can ask the FDT to start streaming on a rising edge and to report every edge inside the stream, so forces and frames share one time base.
 - **Plate.** Each F1-3D plate is 350 mm by 600 mm. The axes and the origin are in [Units and axes](../../concepts/units-and-axes/).
-- **Without hardware.** Byte test vectors check a parser offline, and the [simulator](../simulator/) is a virtual FDT that speaks the same protocol over TCP or a virtual serial port. Reference clients in Python, TypeScript and MATLAB show a complete implementation.
+- **Plate file.** `movetrics-fdt nokov-forceplate-ini --plate 0,300 --plate 400,300 --out forceplate.ini` writes each plate's size, place and turn in the format of XINGYING's plate file ([reference, section 24.7.1](../../reference/24-nokov/)).
+- **C++.** A C++17 client with a sample program, and the conversions from the FDT's frames to the forms XINGYING reads for a digital plate: [C++ in 5 minutes](../cpp/).
+- **Without hardware.** Byte test vectors check a parser offline, and the [simulator](../simulator/) is a virtual FDT that speaks the same protocol over TCP, a COM port (with a virtual pair such as com0com on Windows) or a pseudo-terminal, with one to four plates. Reference clients in Python, TypeScript, MATLAB and C++ show a complete implementation.
 
 Start with the [reference overview](../../reference/00-overview/), then [framing](../../reference/03-host-link-framing/), [commands](../../reference/04-host-commands/) and the [measurement stream](../../reference/05-measurement-stream/).
 
 ## How it was tested
 
 - **Take sync:** XINGYING's documented start and stop messages, sent over local UDP to `nokov-record` on the simulator at 1,000 samples per second per plate: a 2.16 s take held 2,162 samples per plate (simulated). The parser reads every example message in the 4.6 and 4.7 manuals, byte for byte.
-- **Markers and forces in one C3D:** see [Plates in your camera's C3D](../camera-c3d/#how-it-was-tested).
+- **Markers and forces in one C3D:** a take recorded in XINGYING with two plates of its own kept its markers, channels and plates, and the added plate read back with the same sign convention as XINGYING's plates (measured, one file). More in [Plates in your camera's C3D](../camera-c3d/#how-it-was-tested).
 - **Remote Control:** the messages match the manual's examples field by field and read back through the SDK's parser.
 - **The plates inside XINGYING:** the calibration matrix gives the same centre of pressure as the SDK's own formula and C3D writer (computed). The on-site check above confirms the settings in your XINGYING.
-- **NOKOV's SDK library:** loaded, version read and layout checked against NOKOV's two published Linux builds, 2.5.51.57 and 2.5.53.12.
-- **Reading the FDT natively:** the same protocol, test vectors and simulator as every Movetrics client; the Python client streamed two plates at 2,000 samples per second each from a real FDT without a lost sample (measured).
+- **NOKOV's SDK library:** loaded, version read and layout checked against NOKOV's two published Linux builds, 2.5.51.57 and 2.5.53.12. The SDK 4.1.0 layout, analog channels and notices run against a stand-in library built to the 4.1.0 header; with NOKOV's 4.1.0 library: not yet measured.
+- **Plate file:** an example file from XINGYING, read and written back, is identical byte for byte (measured). XINGYING reading a file the SDK wrote: not yet measured.
+- **Reading the FDT natively:** the same protocol, test vectors and simulator as every Movetrics client; the Python client streamed two plates at 2,000 samples per second each from a real FDT without a lost sample (measured). The C++ client passes the same byte vectors and runs end to end against the simulator (simulated); with a real FDT: not yet measured.
 
 With a XINGYING system running: not yet measured.
 

@@ -4,9 +4,11 @@
     movetrics-fdt simulate --pty /tmp/fdt --profile sync  # a serial-like device with the sync modes
     movetrics-fdt simulate --tcp 7800 --replay exam-channels.csv
     movetrics-fdt simulate --tcp 7800 --signal cmj --sync-pulse-s 1 --clock-ppm 30 --drop-every 500
+    movetrics-fdt simulate --serial COM11 --plates 4      # one end of a virtual COM pair (com0com on Windows)
     movetrics-fdt lsl-relay                               # a web page's FDT stream on to LSL (ws://127.0.0.1:7812)
     movetrics-fdt nokov-record --serial COM3              # FDT takes cut by NOKOV XINGYING's start/stop (docs/24)
     movetrics-fdt nokov-analog-setup                      # the FDT's analog outputs as a XINGYING force plate
+    movetrics-fdt nokov-forceplate-ini --plate 0,300 --plate 400,300 --out forceplate.ini   # XINGYING's plate file
     movetrics-fdt nokov-stream --server 10.1.1.198        # XINGYING's SDK stream (NOKOV's library, experimental)
     movetrics-fdt merge-c3d take.c3d take-fdt.c3d         # the FDT's plates into a camera system's C3D (docs/25)
 """
@@ -15,11 +17,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import math
 import sys
+from collections.abc import Callable
 
 from . import __version__
 from .simulator import PROFILES, Faults, StudioReplay, Synthetic, VirtualFdt
-from .simulator_io import serve_pty, serve_tcp
+from .simulator_io import serve_pty, serve_serial, serve_tcp
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -29,13 +33,16 @@ def _parser() -> argparse.ArgumentParser:
     where = sim.add_mutually_exclusive_group(required=True)
     where.add_argument("--tcp", type=int, metavar="PORT", help="listen on 127.0.0.1:PORT (0 picks a free port)")
     where.add_argument("--pty", metavar="PATH", help="create a pseudo-terminal at PATH (Linux, macOS)")
+    where.add_argument("--serial", metavar="PORT",
+                       help="serve on a serial port, such as one end of a com0com pair on Windows (needs pyserial)")
     sim.add_argument("--host", default="127.0.0.1", help="address for --tcp (default 127.0.0.1)")
     sim.add_argument("--profile", choices=sorted(PROFILES), default="1.2.8.20", help="firmware line to behave like")
     sim.add_argument("--signal", choices=("stand", "cmj", "empty"), default="stand")
     sim.add_argument("--bodyweight", type=float, default=750.0, help="N, for --signal stand and cmj")
     sim.add_argument("--replay", metavar="CSV", help="replay a Movetrics Studio -channels.csv instead")
     sim.add_argument("--fill-gaps", action="store_true", help="with --replay: send frames through the file's gaps")
-    sim.add_argument("--plates", type=int, choices=(1, 2), default=2)
+    sim.add_argument("--plates", type=int, choices=(1, 2, 3, 4), default=2,
+                     help="plates on the chain (default 2); with 3 or 4 a second person stands on plates 3 and 4")
     sim.add_argument("--drop-every", type=int, default=0, metavar="N", help="drop one frame in N")
     sim.add_argument("--hold", nargs=2, type=float, metavar=("AT_S", "FOR_S"), help="send nothing for FOR_S s from AT_S")
     sim.add_argument("--clock-ppm", type=float, default=0.0, help="FDT clock runs this many ppm fast")
@@ -79,6 +86,17 @@ def _parser() -> argparse.ArgumentParser:
     setup.add_argument("--firmware", help="the FDT's STM32 firmware version, to check the moment outputs")
     setup.add_argument("--plates", default="1,2", help="plates on the analog board (default 1,2)")
     setup.add_argument("--json", action="store_true", help="print the worksheet as JSON")
+    ini = commands.add_parser("nokov-forceplate-ini", help="the FDT's F1-3D plates in XINGYING's force plate file")
+    ini.add_argument("--plate", action="append", required=True, metavar="X,Y[,TURN]",
+                     help="one per FDT plate, in plate order: the top surface centre in the lab in mm, and the turn of "
+                          "the plate's +x from the lab's +x in degrees, counterclockwise seen from above (default 0)")
+    ini.add_argument("--height", type=float, default=0.0, metavar="MM",
+                     help="height of the top surfaces in the lab (z, mm; default 0)")
+    ini.add_argument("--type", default=None, help="the type name for XINGYING (default: Movetrics F1-3D)")
+    ini.add_argument("--serial", action="append", default=[], help="one per plate, in plate order (default: FDT plate N)")
+    ini.add_argument("--keep", metavar="FILE", help="an existing forceplate.ini whose plates come first, unchanged")
+    ini.add_argument("--out", metavar="FILE", help="write the file here (default: print it)")
+    ini.add_argument("--replace", action="store_true", help="overwrite --out if it exists")
     check = commands.add_parser("nokov-sdk-check", help="load NOKOV's SDK library and check its data layout (experimental)")
     check.add_argument("--library", help="path of libnokov_sdk.so (default: the MOVETRICS_NOKOV_SDK variable)")
     stream = commands.add_parser("nokov-stream", help="print XINGYING's SDK stream through NOKOV's library (experimental)")
@@ -172,6 +190,8 @@ def _nokov(args: argparse.Namespace) -> int:
 
     if args.command in ("nokov-sdk-check", "nokov-stream"):
         return _nokov_sdk(args)
+    if args.command == "nokov-forceplate-ini":
+        return _nokov_forceplate_ini(args)
     if args.command == "nokov-analog-setup":
         try:
             sheet = nokov.analog_worksheet(args.firmware, tuple(int(p) for p in args.plates.split(",")))
@@ -213,6 +233,41 @@ def _nokov(args: argparse.Namespace) -> int:
     except (OSError, FdtError) as error:  # no FDT on that port, the trigger port taken, ...
         print(f"error: {error}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _nokov_forceplate_ini(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import nokov
+
+    if args.serial and len(args.serial) != len(args.plate):
+        print(f"error: {len(args.serial)} serials for {len(args.plate)} plates", file=sys.stderr)
+        return 2
+    try:
+        plates = list(nokov.read_forceplate_ini(Path(args.keep).read_bytes())) if args.keep else []
+        kept = len(plates)
+        for number, spec in enumerate(args.plate, start=1):
+            values = [float(part) for part in spec.split(",")]
+            if len(values) not in (2, 3) or not all(math.isfinite(value) for value in values):
+                raise ValueError(f"--plate {spec!r}: give X,Y or X,Y,TURN (mm, mm, degrees)")
+            plates.append(nokov.f1_3d_plate(number, (values[0], values[1], args.height),
+                                            values[2] if len(values) == 3 else 0.0,
+                                            plate_type=args.type or nokov.F1_3D_TYPE,
+                                            serial=args.serial[number - 1] if args.serial else None))
+        data = nokov.forceplate_ini(plates)
+        if args.out is None:
+            sys.stdout.flush()
+            sys.stdout.buffer.write(data)  # bytes as they are: Windows line ends, no re-encoding
+            return 0
+        out = Path(args.out)
+        if out.exists() and not args.replace:
+            raise ValueError(f"{out} exists; choose another name, or add --replace")
+        out.write_bytes(data)
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    print(f"wrote {out}: {len(plates)} plates" + (f", the first {kept} kept from {args.keep}" if kept else ""))
     return 0
 
 
@@ -267,20 +322,26 @@ async def _nokov_record(args: argparse.Namespace) -> None:
 def _nokov_sdk(args: argparse.Namespace) -> int:
     import time
 
-    from .nokov_sdk import NokovClient, NokovForcePlates, NokovFrame, NokovMessage, NokovSdkError, check_library
+    from .nokov_sdk import (NokovAnalogFrame, NokovClient, NokovForcePlates, NokovFrame, NokovMessage, NokovNotice,
+                            NokovSdkError, check_library)
 
     try:
         if args.command == "nokov-sdk-check":
             library = check_library(args.library)
             print(f"{library.path}: version {library.version}"
                   + ("" if library.known_version else " (not a build this module was checked against)"))
-            print("layout: every field of a test frame read back" if library.layout_ok else
-                  "layout differs from NokovSDKTypes.h 1.3.0.12:\n  " + "\n  ".join(library.layout_problems))
+            print(f"layout: every field of a test frame read back ({library.frame_layout} frame)" if library.layout_ok
+                  else "layout differs from NOKOV's NokovSDKTypes.h as this SDK declares it:\n  "
+                  + "\n  ".join(library.layout_problems))
+            print("analog channels per sub-frame: " + ("yes" if library.analog_channels else "not exported")
+                  + "; notifications: " + ("yes" if library.notifications else "not exported"))
             return 0 if library.layout_ok else 1
         with NokovClient(args.server, library=args.library, wait_force_plates_ms=args.wait_force_plates) as nokov:
             assert nokov.library is not None
-            print(f"library {nokov.library.version}; server {nokov.server}")
+            print(f"library {nokov.library.version} ({nokov.library.frame_layout} frame); server {nokov.server}")
             if nokov.descriptions is not None:
+                if nokov.descriptions.frame_rate is not None:
+                    print(f"frame rate: {nokov.descriptions.frame_rate} Hz")
                 for plate in nokov.descriptions.force_plates:
                     print(f"force plate {plate.id}: type {plate.plate_type}, {plate.width:g} x {plate.length:g}, "
                           f"channels {', '.join(plate.channel_names) or '-'}"
@@ -290,20 +351,29 @@ def _nokov_sdk(args: argparse.Namespace) -> int:
             if nokov.force_plate_init is not None:
                 print(f"WaitForForcePlateInit returned {nokov.force_plate_init}")
             begin = last = time.monotonic()
-            frames = plates = 0
+            frames = plates = analog = 0
             latest: NokovForcePlates | None = None
             latest_frame: NokovFrame | None = None
+            latest_analog: NokovAnalogFrame | None = None
             try:
                 for item in nokov.items():
                     if isinstance(item, NokovFrame):
                         frames, latest_frame = frames + 1, item
                     elif isinstance(item, NokovForcePlates):
                         plates, latest = plates + 1, item
+                    elif isinstance(item, NokovAnalogFrame):
+                        analog, latest_analog = analog + 1, item
+                    elif isinstance(item, NokovNotice):
+                        print(f"XINGYING: notice {item.kind}, action {item.action}, parameters {item.params}"
+                              + (f": {item.text}" if item.text else ""))
                     elif isinstance(item, NokovMessage):
                         print(f"library: {item.text.strip()}")
                     now = time.monotonic()
                     if now - last >= 1.0:
                         line = f"{now - begin:6.1f} s  frames {frames}/s  force plates {plates}/s"
+                        if latest_analog is not None:
+                            line += (f"  analog frames {analog}/s ({len(latest_analog.channels)} channels x "
+                                     f"{latest_analog.subframes} sub-frames)")
                         if latest_frame is not None:
                             line += (f"  markers {len(latest_frame.labeled_markers)}  rigid bodies "
                                      f"{len(latest_frame.rigid_bodies)}")
@@ -312,7 +382,7 @@ def _nokov_sdk(args: argparse.Namespace) -> int:
                                                      f"{p.force[2]:.1f}) at ({p.point[0]:.1f}, {p.point[1]:.1f})"
                                                      for p in latest.plates)
                         print(line, flush=True)
-                        frames = plates = 0
+                        frames = plates = analog = 0
                         last = now
                     if args.seconds and now - begin >= args.seconds:
                         break
@@ -340,6 +410,32 @@ def _relay(args: argparse.Namespace) -> int:
     return 0
 
 
+def pulse_driver(period_s: float, width_s: float = 0.005) -> Callable[[VirtualFdt, float], None]:
+    """Drive SYNC IN with a width_s pulse at every multiple of period_s on the host clock. Each edge is given its
+    exact time, also when the event loop wakes late (asyncio sleeps about 15 ms instead of 1 ms on some Windows
+    systems), so no pulse is lost and every event carries the time of its edge."""
+    last: list[float | None] = [None]
+
+    def tick(fdt: VirtualFdt, now: float) -> None:
+        start = last[0]
+        last[0] = now
+        if start is None:
+            fdt.sync_in(1 if now % period_s < width_s else 0, now)
+            return
+        edges = []
+        k = math.floor(start / period_s)
+        while k * period_s <= now:
+            rise = k * period_s
+            for at, level in ((rise, 1), (rise + width_s, 0)):
+                if start < at <= now:
+                    edges.append((at, level))
+            k += 1
+        for at, level in sorted(edges):
+            fdt.sync_in(level, at)
+
+    return tick
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "merge-c3d":
@@ -349,6 +445,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command.startswith("nokov-"):
         return _nokov(args)
     signal = StudioReplay(args.replay, keep_gaps=not args.fill_gaps) if args.replay else Synthetic(args.signal, args.bodyweight)
+    if not args.replay:
+        signal.plates = tuple(range(1, args.plates + 1))
     hold_at, hold_for = args.hold or (-1.0, 0.0)
     faults = Faults(drop_every=args.drop_every, hold_at_s=hold_at, hold_s=hold_for, clock_ppm=args.clock_ppm, scale=args.scale)
     plates = tuple(plate for plate in signal.plates if plate <= args.plates)
@@ -362,9 +460,7 @@ def main(argv: list[str] | None = None) -> int:
 
     tick = None
     if args.sync_pulse_s > 0:
-        def tick(fdt: VirtualFdt, now: float) -> None:
-            phase = now % args.sync_pulse_s
-            fdt.sync_in(1 if phase < 0.005 else 0, now)
+        tick = pulse_driver(args.sync_pulse_s)
 
     def said(*where: object) -> None:
         print("READY " + ":".join(str(part) for part in where), flush=True)
@@ -372,10 +468,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.tcp is not None:
             asyncio.run(serve_tcp(make, args.host, args.tcp, ready=said, on_tick=tick))
+        elif args.serial is not None:
+            asyncio.run(serve_serial(make, args.serial, ready=said, on_tick=tick))
         else:
             asyncio.run(serve_pty(make, args.pty, ready=said, on_tick=tick))
     except KeyboardInterrupt:
         return 0
+    except (OSError, RuntimeError) as error:  # no pyserial, no such port, the TCP port taken, ...
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -1,0 +1,2 @@
+# CMake build folders: cmake -S cpp -B cpp/build, or any build*/ beside the sources
+/build*/

@@ -104,7 +104,7 @@ def data_path() -> None:
     body += box(170, 56, 120, 336, "box", "FDT", ["Force Data", "Terminal", "", "stamps every", "sample with", "its own clock"])
     body.append(arrow(136, 224, 168, 224))
     # Lane A: live data through the SDK.
-    body += box(420, 56, 170, 100, "acc", "Movetrics SDK", ["Python, TypeScript,", "MATLAB; a real FDT", "or the simulator"], "accT", "accT")
+    body += box(420, 56, 170, 100, "acc", "Movetrics SDK", ["Python, TypeScript,", "MATLAB, C++; a real", "FDT or the simulator"], "accT", "accT")
     body += box(616, 56, 188, 100, "box", "Your tools", ["your app or dashboard", "CSV, C3D, OpenSim .mot", "LabRecorder with EMG,", "EEG and cameras"])
     body.append(arrow(290, 106, 418, 106))
     body.append(label(355, 84, ["USB-C or Bluetooth", "every sample, live"], "t3", size=11.5, step=14))
@@ -229,24 +229,24 @@ def contract() -> None:
     body += box(16, 92, 180, 118, "acc", "The contract", ["docs/: every byte", "vocabulary: names,", "units, axes, signs"], "accT", "accT")
     body += box(236, 92, 190, 118, "box", "Shared test data", ["vectors/: 53 byte cases,", "7 vocabulary cases,", "sync and C3D golden files"])
     body.append(arrow(196, 151, 234, 151))
-    rows = [("Python", "255 tests", "acc"), ("TypeScript", "202 tests", "acc"), ("MATLAB", "61 checks, in Octave", "acc"),
-            ("Your client", "C#, Swift, Rust, …", "dash")]
+    rows = [("Python", "every shared file", "acc"), ("TypeScript", "all but the clock map", "acc"),
+            ("MATLAB", "in GNU Octave", "acc"), ("C++", "CMake and CTest", "acc"), ("Your client", "C#, Swift, Rust, …", "dash")]
     for i, (name, note, cls) in enumerate(rows):
-        top = 48 + i * 58
+        top = 44 + i * 47
         if cls == "dash":
-            body.append(f'<rect class="dash" x="466" y="{top}" width="168" height="46" rx="8" stroke-width="1.5"/>')
+            body.append(f'<rect class="dash" x="466" y="{top}" width="168" height="40" rx="8" stroke-width="1.5"/>')
         else:
-            body.append(f'<rect class="box" x="466" y="{top}" width="168" height="46" rx="8" stroke-width="1.5"/>')
-        body.append(label(550, top + 20, [name], "t1", size=13.5, weight="600"))
-        body.append(label(550, top + 36, [note], "t2", size=11.5))
-        body.append(f'<path class="ln" d="M426 151C446 151 446 {top + 23} 464 {top + 23}" stroke-width="1.5" marker-end="url(#a)"/>')
-        body.append(f'<path class="ln" d="M634 {top + 23}C652 {top + 23} 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>')
+            body.append(f'<rect class="box" x="466" y="{top}" width="168" height="40" rx="8" stroke-width="1.5"/>')
+        body.append(label(550, top + 17, [name], "t1", size=13.5, weight="600"))
+        body.append(label(550, top + 32, [note], "t2", size=11.5))
+        body.append(f'<path class="ln" d="M426 151C446 151 446 {top + 20} 464 {top + 20}" stroke-width="1.5" marker-end="url(#a)"/>')
+        body.append(f'<path class="ln" d="M634 {top + 20}C652 {top + 20} 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>')
     body += box(672, 102, 132, 98, "box", "CONFORMANCE.md", ["which client", "read which file,", "and passed"])
     body.append(label(16, 292, ["A client is correct when it passes every case; the report never marks a file passed for a client that does not read it."],
                       "t3", "start", 11.5))
     svg("contract.svg", 820, 310, "How the SDK is checked",
         "A written contract produces shared test data: 53 byte-level cases, 7 vocabulary cases and golden files. The "
-        "Python, TypeScript and MATLAB clients, and any client you write, run the same files; CONFORMANCE.md records "
+        "Python, TypeScript, MATLAB and C++ clients, and any client you write, run the same files; CONFORMANCE.md records "
         "which client read which file and passed.", body)
 
 

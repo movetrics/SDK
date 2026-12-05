@@ -1,6 +1,6 @@
 # Movetrics SDK
 
-> Open SDK (Apache 2.0) for Movetrics F1-3D force plates and the FDT controller: live streaming over USB and Bluetooth at up to 2,000 samples per second per plate, Movetrics Studio CSV/C3D readers, CSV/C3D/OpenSim writers, Lab Streaming Layer, sync, a protocol simulator, and a read-only Movetrics Cloud API client. Clients in Python, TypeScript and MATLAB share one set of byte-level test vectors. Units: t s (FDT clock), fx fy fz N, mx my mz N·m, cop_x cop_y m (NaN below 50 N); gaps are reported, never filled.
+> Open SDK (Apache 2.0) for Movetrics F1-3D force plates and the FDT controller: live streaming over USB and Bluetooth at up to 2,000 samples per second per plate, Movetrics Studio CSV/C3D readers, CSV/C3D/OpenSim writers, Lab Streaming Layer, sync, a protocol simulator, and a read-only Movetrics Cloud API client. Clients in Python, TypeScript, MATLAB and C++ share one set of byte-level test vectors. Units: t s (FDT clock), fx fy fz N, mx my mz N·m, cop_x cop_y m (NaN below 50 N); gaps are reported, never filled.
 
 Read AGENTS.md first: it maps user goals to SDK parts and lists the invariants and safety rules. Build against the simulator (`movetrics-fdt simulate --tcp 7800 --signal cmj`) before hardware. The clients send eight commands only; do not write raw bytes to the FDT.
 
@@ -13,9 +13,11 @@ Read AGENTS.md first: it maps user goals to SDK parts and lists the invariants a
 ## Paths
 - [Python in 5 minutes](https://developers.movetrics.com/start/python/)
 - [MATLAB in 5 minutes](https://developers.movetrics.com/start/matlab/)
+- [C++ in 5 minutes](https://developers.movetrics.com/start/cpp/): Windows, Linux and macOS, no dependencies
 - [Excel in 5 minutes](https://developers.movetrics.com/start/excel/)
 - [Record with EMG and cameras](https://developers.movetrics.com/start/emg-and-cameras/)
 - [OpenSim and Pose2Sim](https://developers.movetrics.com/start/opensim/)
+- [Work with NOKOV XINGYING](https://developers.movetrics.com/start/nokov/)
 - [Build without an FDT (simulator)](https://developers.movetrics.com/start/simulator/)
 
 ## Reference

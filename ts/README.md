@@ -1,6 +1,6 @@
 # movetrics-fdt-sdk
 
-The TypeScript client of the [Movetrics SDK](https://github.com/movetrics/sdk): live force data from a Movetrics FDT in the browser (Web Serial over USB, Web Bluetooth through the FDT's bridge) and in Node 22, in the same names and units as every other Movetrics client. No runtime dependencies. Version 0.4.0, Apache 2.0. Docs: [developers.movetrics.com](https://developers.movetrics.com).
+The TypeScript client of the [Movetrics SDK](https://github.com/movetrics/sdk): live force data from a Movetrics FDT in the browser (Web Serial over USB, Web Bluetooth through the FDT's bridge) and in Node 22, in the same names and units as every other Movetrics client. No runtime dependencies. Version 0.4.1, Apache 2.0. Docs: [developers.movetrics.com](https://developers.movetrics.com).
 
 It reads the same byte vectors as the Python client, which has streamed from a real FDT without a lost sample. The browser transports are unit-tested against fake ports; with a real FDT in a browser they are not yet measured, so check your first session's samples for gaps.
 

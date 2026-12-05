@@ -18,6 +18,11 @@ spelling XINGYING sends. Which one each version sends has not been seen on a XIN
 analog_worksheet() gives what to enter in XINGYING to read the FDT's analog outputs through an NI DAQ as an analog
 force plate: the values that follow from our analog contract, the points XINGYING's manual does not settle, and the
 known-load check that settles them on site. It has not been run in XINGYING.
+
+forceplate_ini() writes the file in which XINGYING keeps its force plates' geometry (forceplate.ini: type, size,
+serial, centre and 3x3 rotation of each plate), for F1-3D plates placed and turned in the lab, and
+read_forceplate_ini() reads one, so plates already in the file can be kept. The format follows an example file
+from XINGYING byte for byte; XINGYING reading a file written here has not been run.
 """
 
 from __future__ import annotations
@@ -662,3 +667,149 @@ def format_worksheet(sheet: dict[str, Any]) -> str:
     lines += ["", "Limits:"]
     lines += [f"  - {item}" for item in sheet["limits"]]
     return "\n".join(lines)
+
+
+# --- XINGYING's force plate file (forceplate.ini) -----------------------------------------------------------------
+
+Vector = tuple[float, float, float]
+Matrix = tuple[Vector, Vector, Vector]
+F1_3D_TYPE = "Movetrics F1-3D"  # the type name until XINGYING's driver for the FDT names its own
+_IDENTITY: Matrix = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+_ZERO: Vector = (0.0, 0.0, 0.0)
+_LINES_PER_PLATE = 13
+
+
+@dataclass(frozen=True)
+class XingyingPlate:
+    """One plate of XINGYING's force plate file, field by field in the file's order.
+
+    width_mm runs along the plate's x and length_mm along its y (in a XINGYING take with 460 x 510 mm plates, the
+    C3D corners put the 460 mm along the plate's x). centre_mm is the top surface centre in the lab; rotation holds
+    the plate's axes, z down as in C3D type 2 (see plate_rotation). origin_mm is the per-plate offset, 0 0 0 in
+    XINGYING's example file and here: the moments go to XINGYING about the top surface centre, as in the SDK's C3D
+    files. bind_offset_mm and bind_rotation bind a rigid body to the plate; zero and identity bind none. number is
+    the value before the size, 1 in XINGYING's example file; XINGYING's documentation does not say what it means."""
+
+    plate_type: str
+    width_mm: float
+    length_mm: float
+    serial: str
+    centre_mm: Vector
+    rotation: Matrix
+    origin_mm: Vector = _ZERO
+    bind_offset_mm: Vector = _ZERO
+    bind_rotation: Matrix = _IDENTITY
+    number: int = 1
+
+
+def _clean(value: float) -> float:
+    """cos(90 deg) is 6e-17 and -0.0 prints as -0.000: neither belongs in a plate file."""
+    return 0.0 if abs(value) < 1e-12 else value + 0.0
+
+
+def plate_rotation(turn_deg: float) -> Matrix:
+    """The 3x3 rotation of a flat plate whose +x points turn_deg counterclockwise from the lab's +x, seen from above,
+    with z down (the FDT's plates and C3D type 2): rows [c, s, 0], [s, -c, 0], [0, 0, -1]. Its columns are the plate's
+    axes in the lab. It is symmetric, so it is the same matrix whichever way XINGYING applies it. 0 deg gives the
+    first plate of XINGYING's example file (1 0 0 / 0 -1 0 / 0 0 -1), 180 deg its second (-1 0 0 / 0 1 0 / 0 0 -1)."""
+    angle = math.radians(turn_deg)
+    c, s = _clean(math.cos(angle)), _clean(math.sin(angle))
+    return ((c, s, 0.0), (s, _clean(-c), 0.0), (0.0, 0.0, -1.0))
+
+
+def f1_3d_plate(fdt_plate: int, centre_mm: Iterable[float], turn_deg: float = 0.0, *, plate_type: str = F1_3D_TYPE,
+                serial: str | None = None) -> XingyingPlate:
+    """An F1-3D plate (350 mm along its x, 600 mm along its y) for XINGYING's force plate file. centre_mm is the top
+    surface centre in the lab, (x, y) or (x, y, z); the serial says which FDT plate it is unless given."""
+    from .mocap import PLATE_SIZE_MM
+
+    if fdt_plate < 1:
+        raise ValueError("FDT plates are numbered from 1")
+    centre = tuple(float(value) for value in centre_mm)
+    if len(centre) not in (2, 3):
+        raise ValueError("the centre is x, y or x, y, z in mm")
+    x, y, z = (centre + (0.0,))[:3]
+    return XingyingPlate(plate_type, PLATE_SIZE_MM[0], PLATE_SIZE_MM[1], serial or f"FDT plate {fdt_plate}",
+                         (x, y, z), plate_rotation(turn_deg))
+
+
+def _fixed(value: float) -> str:
+    if not math.isfinite(value):
+        raise ValueError(f"{value!r} cannot go into a plate file")
+    return f"{round(value, 3) + 0.0:.3f}"
+
+
+def _row(*values: float) -> str:
+    return "".join(f"{_fixed(value)}\t\t" for value in values)
+
+
+def _name(value: str, what: str) -> str:
+    if not value or not value.isascii() or any(ch in value for ch in "\r\n\t") or value != value.strip():
+        raise ValueError(f"the {what} {value!r} must be one line of ASCII without tabs or outer spaces "
+                         "(the file's encoding is not documented)")
+    return value
+
+
+def forceplate_ini(plates: Iterable[XingyingPlate]) -> bytes:
+    """XINGYING's forceplate.ini for these plates, in the layout of the file XINGYING keeps: 13 lines per plate
+    (type; number, width and length; serial; origin; centre; three rotation rows; BindRigid: with an offset and three
+    matrix rows), every number with three decimals followed by two tabs, Windows line ends."""
+    lines: list[str] = []
+    for plate in plates:
+        if plate.width_mm <= 0 or plate.length_mm <= 0:
+            raise ValueError("a plate's width and length are positive")
+        lines += [_name(plate.plate_type, "type"), f"{int(plate.number)}\t\t" + _row(plate.width_mm, plate.length_mm),
+                  _name(plate.serial, "serial"), _row(*plate.origin_mm), _row(*plate.centre_mm),
+                  *(_row(*row) for row in plate.rotation), "BindRigid:", _row(*plate.bind_offset_mm),
+                  *(_row(*row) for row in plate.bind_rotation)]
+    if not lines:
+        raise ValueError("no plates")
+    return "".join(f"{line}\r\n" for line in lines).encode("ascii")
+
+
+def _decode(data: bytes) -> str:
+    for encoding in ("utf-8-sig", "gbk"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            pass
+    return data.decode("latin-1")
+
+
+def read_forceplate_ini(data: bytes | str) -> list[XingyingPlate]:
+    """The plates of a XINGYING force plate file. Lenient about line ends, blank lines and the spaces or tabs between
+    numbers; strict about the 13 lines per plate and the numbers in them."""
+    text = _decode(data) if isinstance(data, bytes) else data
+    lines = [(number, line.strip()) for number, line in enumerate(text.splitlines(), start=1) if line.strip()]
+    if not lines or len(lines) % _LINES_PER_PLATE:
+        raise ValueError(f"forceplate.ini: {len(lines)} lines with content; a plate takes {_LINES_PER_PLATE}")
+    plates = []
+    for start in range(0, len(lines), _LINES_PER_PLATE):
+        chunk = lines[start:start + _LINES_PER_PLATE]
+
+        def numbers(k: int, count: int = 3) -> tuple[float, ...]:
+            where, line = chunk[k]
+            parts = line.split()
+            try:
+                values = tuple(float(part) for part in parts)
+            except ValueError:
+                values = ()
+            if len(values) != count or not all(math.isfinite(value) for value in values):
+                raise ValueError(f"forceplate.ini line {where}: {count} numbers expected, found {line!r}")
+            return values
+
+        def vector(k: int) -> Vector:
+            x, y, z = numbers(k)
+            return (x, y, z)
+
+        def matrix(k: int) -> Matrix:
+            return (vector(k), vector(k + 1), vector(k + 2))
+
+        if chunk[8][1].replace(" ", "").lower() != "bindrigid:":
+            raise ValueError(f"forceplate.ini line {chunk[8][0]}: 'BindRigid:' expected, found {chunk[8][1]!r}")
+        number, width, length = numbers(1)
+        if number != int(number):
+            raise ValueError(f"forceplate.ini line {chunk[1][0]}: the first value is a whole number, found {number!r}")
+        plates.append(XingyingPlate(chunk[0][1], width, length, chunk[2][1], vector(4), matrix(5), origin_mm=vector(3),
+                                    bind_offset_mm=vector(9), bind_rotation=matrix(10), number=int(number)))
+    return plates
