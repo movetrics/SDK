@@ -4,9 +4,9 @@ Written by `tools/conformance.py` on 2026-12-05. A client conforms to a file whe
 
 | Client | Suite | Result |
 |---|---|---|
-| Python | ran here | passed (Ran 368 tests in 29.569s OK (skipped=4)) |
+| Python | ran here | passed (Ran 368 tests in 29.754s OK (skipped=4)) |
 | TypeScript | ran here | passed (215 pass, 0 fail) |
-| MATLAB (Octave) | ran here | passed (72 checks) |
+| MATLAB (Octave) | ran here | passed (75 checks) |
 | C++ | ran here | passed (100% tests passed, 0 tests failed out of 4) |
 
 | File | Python | TypeScript | MATLAB (Octave) | C++ |
