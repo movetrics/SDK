@@ -27,6 +27,7 @@ What stays Movetrics': the analysis engine that turns force into jump heights, b
 |---|---|---|
 | Coach or clinician with Excel | Recordings and results refresh into a workbook with one click | about 5 minutes ([Excel](../excel/)) |
 | Sports scientist with Python or MATLAB | A live stream or a recorded file as a table in SI units | about 5 minutes ([Python](../python/), [MATLAB](../matlab/)) |
+| Engineer with a C++ program | Live forces from the FDT in a desktop program on Windows, Linux or macOS | about 5 minutes ([C++](../cpp/)) |
 | Lab with EMG, EEG or cameras | The plates appear in LabRecorder next to the other devices, with a sync signal for alignment | an hour ([EMG and cameras](../emg-and-cameras/)) |
 | Biomechanist with OpenSim | C3D and OpenSim force files with the centre of pressure in the right place | minutes ([OpenSim](../opensim/)) |
 | Developer building a product | A documented protocol, test data for every client, and a simulated FDT so work starts before hardware arrives | the same day, on the simulator ([Build with an AI assistant](../build-with-ai/)) |
@@ -35,7 +36,7 @@ Nobody needs an FDT to start. The SDK includes a simulator that behaves like one
 
 ## How far it has been tested
 
-The numbers that matter have been checked against references outside the SDK. The centre of pressure computed by the SDK agrees with Movetrics Studio's own figures to about a third of a millimetre on real recordings (measured). The SDK's Python client has streamed two plates from a real FDT at 2,000 samples per second each over USB without losing a sample, and over Bluetooth (measured). The Python, TypeScript and MATLAB versions run the same shared test data, each the parts it uses, and all three pass. [What has been tested, and how](../../concepts/tested/) lists every claim and what it rests on.
+The numbers that matter have been checked against references outside the SDK. The centre of pressure computed by the SDK agrees with Movetrics Studio's own figures to about a third of a millimetre on real recordings (measured). The SDK's Python client has streamed two plates from a real FDT at 2,000 samples per second each over USB without losing a sample, and over Bluetooth (measured). The Python, TypeScript, MATLAB and C++ versions run the same shared test data, each the parts it uses, and all four pass. [What has been tested, and how](../../concepts/tested/) lists every claim and what it rests on.
 
 ## What it costs
 

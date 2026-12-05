@@ -8,7 +8,7 @@ The Movetrics SDK lets you talk to a Movetrics Force Data Terminal (FDT) from yo
 
 - the protocol specification, in these chapters;
 - byte test vectors that any client can run offline ([../vectors/](../vectors/));
-- reference clients in Python ([../python/](../python/)), TypeScript ([../ts/](../ts/)) and MATLAB ([../matlab/](../matlab/));
+- reference clients in Python ([../python/](../python/)), TypeScript ([../ts/](../ts/)), MATLAB ([../matlab/](../matlab/)) and C++ ([../cpp/](../cpp/));
 - a simulator, a virtual FDT that speaks the real host protocol ([20-simulator.md](20-simulator.md));
 - file writers for CSV, C3D and OpenSim ([21-writing-files.md](21-writing-files.md));
 - Lab Streaming Layer (LSL) and sync helpers ([22-lsl-and-sync.md](22-lsl-and-sync.md)).
@@ -29,7 +29,7 @@ Both links carry the same frames. [02-transports.md](02-transports.md) has the d
 3. Read [20-simulator.md](20-simulator.md) to build and test a client without hardware.
 4. Read chapters 03 to 06 when you need the exact bytes.
 
-Adding the FDT to your own motion capture or analysis software? Read chapters 02, 03, 04 and 05 in that order, check your parser against the test vectors, and develop against the simulator. [24-nokov.md](24-nokov.md), section 24.7, lists what a driver needs on one page.
+Adding the FDT to your own motion capture or analysis software? Read chapters 02, 03, 04 and 05 in that order, check your parser against the test vectors, and develop against the simulator. [24-nokov.md](24-nokov.md), section 24.7, lists what a driver needs on one page. In C++, start from the client in [../cpp/](../cpp/) and its sample program.
 
 ## Chapters in this repository
 

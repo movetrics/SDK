@@ -240,6 +240,62 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(c3d["parameters"]["ANALOG"]["LABELS"]["value"][7], "Movetrics.Fx1")
         self.assertAlmostEqual(abs(float(c3d["data"]["platform"][0]["force"][2, 50])), 500.0, places=3)
 
+    def test_a_camera_file_in_xingyings_conventions(self) -> None:
+        # As NOKOV XINGYING writes its plates (one 4.7 take read field by field, docs/24): two type-2 plates of six
+        # channels, the force on the plate stored with ANALOG:SCALE -1 on every channel (so a reader gets the ground
+        # reaction), moments in Nmm about the top surface centre, ORIGIN 0, ZERO 1 1 and an empty CAL_MATRIX.
+        from movetrics_fdt.writers import _int_parameter
+
+        take = tap_take()
+        camera = take.write_camera(self.dir / "xingying.c3d")
+        c3d = ezc3d.c3d(str(camera))
+        samples = c3d["data"]["points"].shape[2] * 5  # 1000 Hz analog, 200 Hz camera
+        on_plate = np.zeros((12, samples))
+        on_plate[2] = 500.0  # plate A: 500 N at its centre
+        on_plate[8], on_plate[10] = 300.0, -30000.0  # plate B: 300 N, 100 mm along its +x: My = -x Fz (Nmm)
+        analog = c3d["parameters"]["ANALOG"]
+        analog["RATE"]["value"] = [1000.0]
+        analog["LABELS"]["value"] = [f"{name}{plate}" for plate in (1, 2) for name in ("Fx", "Fy", "Fz", "Mx", "My", "Mz")]
+        analog["UNITS"]["value"] = ["N", "N", "N", "Nmm", "Nmm", "Nmm"] * 2
+        c3d["data"]["analogs"] = on_plate[None]
+        del c3d["data"]["meta_points"]
+        c3d.write(str(camera))  # now ANALOG:SCALE has a value per channel
+        c3d = ezc3d.c3d(str(camera))
+        c3d["parameters"]["ANALOG"]["SCALE"]["value"] = [-1.0] * 12
+        c3d["data"]["analogs"] = (-on_plate)[None]  # ezc3d holds scaled values: it stores these divided by -1
+        del c3d["data"]["meta_points"]
+        _int_parameter(c3d, "FORCE_PLATFORM", "USED", [2])
+        _int_parameter(c3d, "FORCE_PLATFORM", "TYPE", [2, 2])
+        _int_parameter(c3d, "FORCE_PLATFORM", "ZERO", [1, 1])
+        _int_parameter(c3d, "FORCE_PLATFORM", "CHANNEL", list(range(1, 13)), [6, 2])
+
+        def corners(x: float, y: float) -> np.ndarray:  # plate x along the lab's x, plate y against the lab's y
+            return np.array([[x + 230, y - 255, 0], [x - 230, y - 255, 0], [x - 230, y + 255, 0], [x + 230, y + 255, 0]],
+                            dtype=float).T
+
+        c3d.add_parameter("FORCE_PLATFORM", "CORNERS", np.stack([corners(2000, 0), corners(2000, -700)], axis=2))
+        c3d.add_parameter("FORCE_PLATFORM", "ORIGIN", np.zeros((3, 2)))
+        c3d.add_parameter("FORCE_PLATFORM", "CAL_MATRIX", np.zeros((6, 6, 0)))
+        c3d.write(str(camera))
+        report = mocap.merge_c3d(camera, take.recording(), self.dir / "xingying-out.c3d")
+        self.assertEqual(report.verdict, "PASS", report.text())
+        for check in ("markers_unchanged", "camera_analog_unchanged", "camera_plates_unchanged"):
+            self.assertEqual(report.checks[check], "yes", check)
+        back = ezc3d.c3d(str(self.dir / "xingying-out.c3d"), extract_forceplat_data=True)
+        analog, platform = back["parameters"]["ANALOG"], back["parameters"]["FORCE_PLATFORM"]
+        self.assertEqual(list(analog["SCALE"]["value"]), [-1.0] * 12 + [1.0] * 6)
+        self.assertEqual(list(analog["UNITS"]["value"]), ["N", "N", "N", "Nmm", "Nmm", "Nmm"] * 3)
+        self.assertEqual((list(platform["TYPE"]["value"]), list(platform["ZERO"]["value"])), ([2, 2, 2], [1, 1]))
+        self.assertEqual(np.asarray(platform["CAL_MATRIX"]["value"]).size, 0)  # left as XINGYING wrote it
+        theirs_a, theirs_b, ours = back["data"]["platform"]
+        # Every plate gives the ground reaction, up in the lab: theirs as XINGYING meant it, ours the same way.
+        np.testing.assert_allclose(theirs_a["force"][2], 500.0)
+        np.testing.assert_allclose(theirs_b["force"][2], 300.0)
+        np.testing.assert_allclose(theirs_b["center_of_pressure"][:, 100], [2100.0, -700.0, 0.0], atol=1e-6)
+        self.assertGreater(float(ours["force"][2].max()), 145.0)  # the 150 N taps
+        self.assertGreater(float(ours["force"][2].max()), -float(ours["force"][2].min()) * 10)
+        self.assertLess(report.checks["readback_cop_max_mm"], 0.01)
+
     def test_a_camera_file_with_more_than_255_analog_channels(self) -> None:
         # C3D dimensions are one byte: past 255 channels the lists continue in LABELS2, UNITS2, SCALE2 ...
         take = tap_take()

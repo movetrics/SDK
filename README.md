@@ -1,6 +1,6 @@
 # Movetrics SDK
 
-**Force plate data in the tools you already use.** F1-3D force plates measure how a person pushes on the ground, up to 2,000 times a second per plate. This SDK gets that data into Excel, Python, MATLAB, OpenSim, Lab Streaming Layer, a browser, your own app, or an AI assistant, with the same names, units and clock everywhere. Free and open under Apache 2.0.
+**Force plate data in the tools you already use.** F1-3D force plates measure how a person pushes on the ground, up to 2,000 times a second per plate. This SDK gets that data into Excel, Python, MATLAB, C++, OpenSim, Lab Streaming Layer, a browser, your own app, or an AI assistant, with the same names, units and clock everywhere. Free and open under Apache 2.0.
 
 ![Where the SDK sits: plates feed the FDT; live data reaches the SDK over USB-C or Bluetooth, recordings go through Studio or the app to Movetrics Cloud, analog voltages come back through the SDK](site/public/diagrams/data-path.svg)
 
@@ -48,6 +48,7 @@ Plug in an FDT, change one line, and the same program reads real plates. Other e
 | The plates inside a camera system's C3D (NOKOV, OptiTrack, Qualisys, Vicon), placed and lined up in time | [Plates in your camera's C3D](https://developers.movetrics.com/start/camera-c3d/) |
 | The plates next to NOKOV XINGYING: a force file per take, XINGYING started from your program, the plates inside XINGYING | [Work with NOKOV XINGYING](https://developers.movetrics.com/start/nokov/) |
 | A browser app (Web Serial, Web Bluetooth) | [`ts/`](ts/) and [`examples/web/`](examples/web/) |
+| A desktop program in C++ on Windows, Linux or macOS | [C++ in 5 minutes](https://developers.movetrics.com/start/cpp/) and [`cpp/`](cpp/) |
 | A client in another language, or the FDT inside your own software | The [specification](docs/), the [test vectors](vectors/) and the [simulator](https://developers.movetrics.com/start/simulator/) |
 | An AI assistant that builds it for you | [START_PROMPT.md](START_PROMPT.md), context in [AGENTS.md](AGENTS.md) |
 
@@ -55,7 +56,7 @@ Plug in an FDT, change one line, and the same program reads real plates. Other e
 
 ![One contract, one set of test data, every client](site/public/diagrams/contract.svg)
 
-- **One contract, three clients, the same test data.** Python and TypeScript pass all 53 byte-level cases; all three clients pass the checksum, stream, vocabulary and sync cases they read. [CONFORMANCE.md](CONFORMANCE.md) shows which client reads which file. A client you write in any other language is correct when it passes them too.
+- **One contract, four clients, the same test data.** Python, TypeScript and C++ pass all 53 byte-level cases; all four clients pass the checksum, stream, vocabulary and sync cases they read. [CONFORMANCE.md](CONFORMANCE.md) shows which client reads which file. A client you write in any other language is correct when it passes them too.
 - **Checked against references outside the SDK (measured).** Centre of pressure within 0.28 mm rms of Studio's own figures on real recordings; C3D files read by ezc3d, the library OpenSim uses, within 0.24 to 0.29 mm rms.
 - **Safe by construction.** The clients send eight commands: start, stop, rate, status, version, keep-alive, and set and read the sync mode. Firmware updates, calibration writes and resets are refused before a byte leaves the computer.
 - **Nothing hidden.** Time comes from the FDT's clock, gaps are reported and never filled, and every Cloud result names the method and version that computed it.
@@ -68,6 +69,7 @@ Plug in an FDT, change one line, and the same program reads real plates. Other e
 | [`python/`](python/) | Python package `movetrics-fdt`: live client (USB, Bluetooth, TCP), Studio readers, CSV/C3D/OpenSim writers, LSL and the LSL relay for web pages, sync alignment, NOKOV XINGYING take sync and SDK client, simulator, Cloud client. Core uses only the standard library. |
 | [`ts/`](ts/) | TypeScript package `movetrics-fdt-sdk`: browser and Node client, LSL through the relay, no runtime dependencies. |
 | [`matlab/`](matlab/) | MATLAB toolbox `+movetrics`: live stream, LSL, Studio files, Cloud API. |
+| [`cpp/`](cpp/) | C++17 library and sample program: live stream over USB (Windows COM ports, Linux, macOS) or TCP, CMake, no dependencies. |
 | [`excel/`](excel/) | Ready workbook and Power Query code for Movetrics Cloud. |
 | [`examples/`](examples/) | Small complete programs: stream reader, recorder, LSL outlet, Cloud results, browser page. |
 | [`docs/`](docs/) | The specification: transports, framing, commands, the stream, status, vocabulary, files, sync, analog outputs, NOKOV XINGYING. |
@@ -83,6 +85,7 @@ From the repository root:
 (cd python && python3 -m unittest discover -s tests -t .)
 (cd ts && npm install && npm test)
 (cd matlab && octave-cli --eval "run tests/run_tests.m")
+(cmake -S cpp -B cpp/build && cmake --build cpp/build && cd cpp/build && ctest --output-on-failure)
 ```
 
 ## Licence, security, contributing

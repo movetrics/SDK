@@ -448,5 +448,104 @@ class AnalogWorksheetTests(unittest.TestCase):
             self.assertIn(phrase, text)
 
 
+
+def _ini_lines(*plates):
+    """XINGYING's layout written out by hand: (type, width, length, serial, centre, rotation rows) per plate."""
+    lines = []
+    for kind, width, length, serial, centre, rotation in plates:
+        lines += [kind, f"1\t\t{width}\t\t{length}\t\t", serial, "0.000\t\t0.000\t\t0.000\t\t", centre, *rotation,
+                  "BindRigid:", "0.000\t\t0.000\t\t0.000\t\t", "1.000\t\t0.000\t\t0.000\t\t",
+                  "0.000\t\t1.000\t\t0.000\t\t", "0.000\t\t0.000\t\t1.000\t\t"]
+    return lines
+
+
+class ForcePlateFileTests(unittest.TestCase):
+    TURN_0 = ("1.000\t\t0.000\t\t0.000\t\t", "0.000\t\t-1.000\t\t0.000\t\t", "0.000\t\t0.000\t\t-1.000\t\t")
+    TURN_180 = ("-1.000\t\t0.000\t\t0.000\t\t", "0.000\t\t1.000\t\t0.000\t\t", "0.000\t\t0.000\t\t-1.000\t\t")
+
+    def test_two_f1_3d_plates_in_xingyings_layout(self):
+        data = nokov.forceplate_ini([nokov.f1_3d_plate(1, (0, 300)), nokov.f1_3d_plate(2, (400, 300), 180)])
+        expected = _ini_lines(
+            ("Movetrics F1-3D", "350.000", "600.000", "FDT plate 1", "0.000\t\t300.000\t\t0.000\t\t", self.TURN_0),
+            ("Movetrics F1-3D", "350.000", "600.000", "FDT plate 2", "400.000\t\t300.000\t\t0.000\t\t", self.TURN_180))
+        self.assertEqual(data, "".join(f"{line}\r\n" for line in expected).encode("ascii"))
+
+    def test_the_rotation_follows_the_turn_with_z_down(self):
+        self.assertEqual(nokov.plate_rotation(0), ((1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0)))
+        self.assertEqual(nokov.plate_rotation(180), ((-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0)))
+        for turn in (0, 33, 90, 180, 270, -45):
+            r = nokov.plate_rotation(turn)
+            angle = math.radians(turn)
+            self.assertAlmostEqual(r[0][0], math.cos(angle), places=12)  # the plate's +x in the lab: column 0
+            self.assertAlmostEqual(r[1][0], math.sin(angle), places=12)
+            self.assertEqual((r[0][2], r[1][2], r[2][2]), (0.0, 0.0, -1.0))  # its z points down
+            for i in range(3):
+                for j in range(3):
+                    self.assertEqual(r[i][j], r[j][i])  # symmetric: the same whichever way XINGYING applies it
+                    dot = sum(r[k][i] * r[k][j] for k in range(3))
+                    self.assertAlmostEqual(dot, 1.0 if i == j else 0.0, places=12)
+            det = (r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+                   + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]))
+            self.assertAlmostEqual(det, 1.0, places=12)  # a rotation, not a mirror
+
+    def test_reading_is_lenient_and_writing_gives_xingyings_layout_back(self):
+        loose = "\n".join(["AMTI", "1 464 508", "TEST 0001", "0 0 0", "232 254 0", "1 0 0", "0 -1 0", "0 0 -1",
+                           "BindRigid:", "0 0 0", "1 0 0", "0 1 0", "0 0 1", ""])
+        plates = nokov.read_forceplate_ini(loose)
+        self.assertEqual(plates, [nokov.XingyingPlate("AMTI", 464.0, 508.0, "TEST 0001", (232.0, 254.0, 0.0),
+                                                      nokov.plate_rotation(0))])
+        canonical = nokov.forceplate_ini(plates)
+        self.assertEqual(canonical, "".join(f"{line}\r\n" for line in _ini_lines(
+            ("AMTI", "464.000", "508.000", "TEST 0001", "232.000\t\t254.000\t\t0.000\t\t", self.TURN_0))).encode())
+        self.assertEqual(nokov.forceplate_ini(nokov.read_forceplate_ini(canonical)), canonical)
+        self.assertEqual(nokov.read_forceplate_ini(b"\xef\xbb\xbf" + canonical), plates)  # a byte-order mark
+
+    def test_bad_files_and_values_are_refused(self):
+        good = nokov.forceplate_ini([nokov.f1_3d_plate(1, (0, 0))]).decode()
+        lines = good.split("\r\n")
+        with self.assertRaisesRegex(ValueError, "a plate takes 13"):
+            nokov.read_forceplate_ini("\r\n".join(lines[:12]))
+        with self.assertRaisesRegex(ValueError, "line 5: 3 numbers expected"):
+            nokov.read_forceplate_ini("\r\n".join(lines[:4] + ["0.000\t\tabc\t\t0.000"] + lines[5:]))
+        with self.assertRaisesRegex(ValueError, "line 9: 'BindRigid:' expected"):
+            nokov.read_forceplate_ini("\r\n".join(lines[:8] + ["Bound:"] + lines[9:]))
+        with self.assertRaisesRegex(ValueError, "ASCII"):
+            nokov.forceplate_ini([nokov.f1_3d_plate(1, (0, 0), serial="测力台 1")])
+        with self.assertRaisesRegex(ValueError, "cannot go into a plate file"):
+            nokov.forceplate_ini([nokov.f1_3d_plate(1, (math.nan, 0))])
+        with self.assertRaisesRegex(ValueError, "numbered from 1"):
+            nokov.f1_3d_plate(0, (0, 0))
+        with self.assertRaisesRegex(ValueError, "no plates"):
+            nokov.forceplate_ini([])
+
+    def test_cli_writes_keeps_and_does_not_overwrite(self):
+        import contextlib
+        import io
+
+        from movetrics_fdt.__main__ import main
+
+        with tempfile.TemporaryDirectory() as folder:
+            out, both = os.path.join(folder, "forceplate.ini"), os.path.join(folder, "both.ini")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["nokov-forceplate-ini", "--plate", "0,300", "--plate", "400,300,180",
+                                       "--height", "50", "--out", out]), 0)
+            plates = nokov.read_forceplate_ini(Path(out).read_bytes())
+            self.assertEqual([(p.serial, p.centre_mm, p.rotation[0][0]) for p in plates],
+                             [("FDT plate 1", (0.0, 300.0, 50.0), 1.0), ("FDT plate 2", (400.0, 300.0, 50.0), -1.0)])
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(main(["nokov-forceplate-ini", "--plate", "0,0", "--out", out]), 2)
+            self.assertIn("exists", said.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(main(["nokov-forceplate-ini", "--keep", out, "--plate", "900,0,90", "--type", "MOVETRICS",
+                                       "--serial", "FDT-0042 plate 1", "--out", both]), 0)
+            self.assertIn("3 plates, the first 2 kept", said.getvalue())
+            plates = nokov.read_forceplate_ini(Path(both).read_bytes())
+            self.assertEqual([(p.plate_type, p.serial) for p in plates],
+                             [("Movetrics F1-3D", "FDT plate 1"), ("Movetrics F1-3D", "FDT plate 2"),
+                              ("MOVETRICS", "FDT-0042 plate 1")])
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["nokov-forceplate-ini", "--plate", "0,0", "--serial", "a", "--serial", "b"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

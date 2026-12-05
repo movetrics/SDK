@@ -37,7 +37,7 @@ text{font-family:"IBM Plex Sans",Arial,sans-serif;font-size:12.5px}
 <path class="ln" d="M136 224L168 224" stroke-width="1.5" marker-end="url(#a)"/>
 <rect class="acc" x="420" y="56" width="170" height="100" rx="8" stroke-width="1.5"/>
 <text class="accT" x="505.0" y="86.0" text-anchor="middle" font-size="14" font-weight="600"><tspan x="505.0" dy="0">Movetrics SDK</tspan></text>
-<text class="accT" x="505.0" y="104.0" text-anchor="middle"><tspan x="505.0" dy="0">Python, TypeScript,</tspan><tspan x="505.0" dy="16">MATLAB; a real FDT</tspan><tspan x="505.0" dy="16">or the simulator</tspan></text>
+<text class="accT" x="505.0" y="104.0" text-anchor="middle"><tspan x="505.0" dy="0">Python, TypeScript,</tspan><tspan x="505.0" dy="16">MATLAB, C++; a real</tspan><tspan x="505.0" dy="16">FDT or the simulator</tspan></text>
 <rect class="box" x="616" y="56" width="188" height="100" rx="8" stroke-width="1.5"/>
 <text class="t1" x="710.0" y="78.0" text-anchor="middle" font-size="14" font-weight="600"><tspan x="710.0" dy="0">Your tools</tspan></text>
 <text class="t2" x="710.0" y="96.0" text-anchor="middle"><tspan x="710.0" dy="0">your app or dashboard</tspan><tspan x="710.0" dy="16">CSV, C3D, OpenSim .mot</tspan><tspan x="710.0" dy="16">LabRecorder with EMG,</tspan><tspan x="710.0" dy="16">EEG and cameras</tspan></text>

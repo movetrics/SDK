@@ -18,4 +18,4 @@ Include:
 
 ## Scope
 
-This repository holds the host SDK: the protocol description, the Python, TypeScript and MATLAB clients, the simulator, the test vectors and the documentation. Device firmware and the signing of device updates are outside this repository. Report problems with them through the same private channel.
+This repository holds the host SDK: the protocol description, the Python, TypeScript, MATLAB and C++ clients, the simulator, the test vectors and the documentation. Device firmware and the signing of device updates are outside this repository. Report problems with them through the same private channel.

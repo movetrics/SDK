@@ -74,8 +74,9 @@ A gap is a step between consecutive samples of one plate longer than 1.5 nominal
 
 | Client | Vocabulary | Notes |
 |---|---|---|
-| Python `movetrics_fdt` 0.4.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plate_cop`, `combine` | tested against the simulator, the 14 Oct export and a real FDT (measured) |
-| TypeScript `movetrics-fdt-sdk` 0.4.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plateCop`, `combine` | passes `vectors/vocabulary.json` (code, `ts/src/vocabulary.ts`) |
+| Python `movetrics_fdt` 0.4.1 | yes: `FdtClient.samples()`, `SampleConverter`, `plate_cop`, `combine` | tested against the simulator, the 14 Oct export and a real FDT (measured) |
+| TypeScript `movetrics-fdt-sdk` 0.4.1 | yes: `FdtClient.samples()`, `SampleConverter`, `plateCop`, `combine` | passes `vectors/vocabulary.json` (code, `ts/src/vocabulary.ts`) |
+| C++ `movetrics_fdt` 0.4.1 | yes: `Client::poll()` returns plate-frame samples, events and gaps (`SampleConverter`, `plate_cop`) | passes `vectors/vocabulary.json` (`cpp/tests/test_vectors.cpp`) and runs end to end against the simulator (simulated) |
 | MATLAB `+movetrics` | yes: `Fdt.read` and `convertFrames` return plate-frame samples, events and gaps; `readStudioCsv` gaps and CoP | passes the vocabulary vectors in Octave 8; not run in MATLAB itself |
 | Android app (`fdt-core`) | yes since 29 Oct 2026: "Data as CSV" writes the CSV wide table of doc 21 (format `movetrics-csv/1`, vocabulary `1.0.0-draft`), file name `<recording>-newtons-fw<firmware>.csv` | code; the app carries the same `vocabulary.json` vectors in its JVM tests. Its support bundle and Cloud upload still carry wire values. Builds before 29 Oct 2026 export wire integers |
 | Cloud API v1 | channel ids keep Studio's names (`channel-4-p1_ForceZ`) | the values are already in these units and signs: `p1_ForceZ` is plate 1's `fz`, `p1_MomentX` its `mx` ([18-export-formats.md](18-export-formats.md), section 3) |

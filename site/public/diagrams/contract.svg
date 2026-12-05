@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 310" width="820" height="310" role="img" aria-labelledby="title desc">
 <title id="title">How the SDK is checked</title>
-<desc id="desc">A written contract produces shared test data: 53 byte-level cases, 7 vocabulary cases and golden files. The Python, TypeScript and MATLAB clients, and any client you write, run the same files; CONFORMANCE.md records which client read which file and passed.</desc>
+<desc id="desc">A written contract produces shared test data: 53 byte-level cases, 7 vocabulary cases and golden files. The Python, TypeScript, MATLAB and C++ clients, and any client you write, run the same files; CONFORMANCE.md records which client read which file and passed.</desc>
 <style>
 text{font-family:"IBM Plex Sans",Arial,sans-serif;font-size:12.5px}
 .mono{font-family:"IBM Plex Mono",monospace}
@@ -35,26 +35,31 @@ text{font-family:"IBM Plex Sans",Arial,sans-serif;font-size:12.5px}
 <text class="t1" x="331.0" y="131.0" text-anchor="middle" font-size="14" font-weight="600"><tspan x="331.0" dy="0">Shared test data</tspan></text>
 <text class="t2" x="331.0" y="149.0" text-anchor="middle"><tspan x="331.0" dy="0">vectors/: 53 byte cases,</tspan><tspan x="331.0" dy="16">7 vocabulary cases,</tspan><tspan x="331.0" dy="16">sync and C3D golden files</tspan></text>
 <path class="ln" d="M196 151L234 151" stroke-width="1.5" marker-end="url(#a)"/>
-<rect class="box" x="466" y="48" width="168" height="46" rx="8" stroke-width="1.5"/>
-<text class="t1" x="550" y="68" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">Python</tspan></text>
-<text class="t2" x="550" y="84" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">255 tests</tspan></text>
-<path class="ln" d="M426 151C446 151 446 71 464 71" stroke-width="1.5" marker-end="url(#a)"/>
-<path class="ln" d="M634 71C652 71 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
-<rect class="box" x="466" y="106" width="168" height="46" rx="8" stroke-width="1.5"/>
-<text class="t1" x="550" y="126" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">TypeScript</tspan></text>
-<text class="t2" x="550" y="142" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">202 tests</tspan></text>
-<path class="ln" d="M426 151C446 151 446 129 464 129" stroke-width="1.5" marker-end="url(#a)"/>
-<path class="ln" d="M634 129C652 129 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
-<rect class="box" x="466" y="164" width="168" height="46" rx="8" stroke-width="1.5"/>
-<text class="t1" x="550" y="184" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">MATLAB</tspan></text>
-<text class="t2" x="550" y="200" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">61 checks, in Octave</tspan></text>
-<path class="ln" d="M426 151C446 151 446 187 464 187" stroke-width="1.5" marker-end="url(#a)"/>
-<path class="ln" d="M634 187C652 187 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
-<rect class="dash" x="466" y="222" width="168" height="46" rx="8" stroke-width="1.5"/>
-<text class="t1" x="550" y="242" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">Your client</tspan></text>
-<text class="t2" x="550" y="258" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">C#, Swift, Rust, …</tspan></text>
-<path class="ln" d="M426 151C446 151 446 245 464 245" stroke-width="1.5" marker-end="url(#a)"/>
-<path class="ln" d="M634 245C652 245 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
+<rect class="box" x="466" y="44" width="168" height="40" rx="8" stroke-width="1.5"/>
+<text class="t1" x="550" y="61" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">Python</tspan></text>
+<text class="t2" x="550" y="76" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">every shared file</tspan></text>
+<path class="ln" d="M426 151C446 151 446 64 464 64" stroke-width="1.5" marker-end="url(#a)"/>
+<path class="ln" d="M634 64C652 64 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
+<rect class="box" x="466" y="91" width="168" height="40" rx="8" stroke-width="1.5"/>
+<text class="t1" x="550" y="108" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">TypeScript</tspan></text>
+<text class="t2" x="550" y="123" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">all but the clock map</tspan></text>
+<path class="ln" d="M426 151C446 151 446 111 464 111" stroke-width="1.5" marker-end="url(#a)"/>
+<path class="ln" d="M634 111C652 111 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
+<rect class="box" x="466" y="138" width="168" height="40" rx="8" stroke-width="1.5"/>
+<text class="t1" x="550" y="155" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">MATLAB</tspan></text>
+<text class="t2" x="550" y="170" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">in GNU Octave</tspan></text>
+<path class="ln" d="M426 151C446 151 446 158 464 158" stroke-width="1.5" marker-end="url(#a)"/>
+<path class="ln" d="M634 158C652 158 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
+<rect class="box" x="466" y="185" width="168" height="40" rx="8" stroke-width="1.5"/>
+<text class="t1" x="550" y="202" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">C++</tspan></text>
+<text class="t2" x="550" y="217" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">CMake and CTest</tspan></text>
+<path class="ln" d="M426 151C446 151 446 205 464 205" stroke-width="1.5" marker-end="url(#a)"/>
+<path class="ln" d="M634 205C652 205 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
+<rect class="dash" x="466" y="232" width="168" height="40" rx="8" stroke-width="1.5"/>
+<text class="t1" x="550" y="249" text-anchor="middle" font-size="13.5" font-weight="600"><tspan x="550" dy="0">Your client</tspan></text>
+<text class="t2" x="550" y="264" text-anchor="middle" font-size="11.5"><tspan x="550" dy="0">C#, Swift, Rust, …</tspan></text>
+<path class="ln" d="M426 151C446 151 446 252 464 252" stroke-width="1.5" marker-end="url(#a)"/>
+<path class="ln" d="M634 252C652 252 652 151 670 151" stroke-width="1.5" marker-end="url(#a)"/>
 <rect class="box" x="672" y="102" width="132" height="98" rx="8" stroke-width="1.5"/>
 <text class="t1" x="738.0" y="131.0" text-anchor="middle" font-size="14" font-weight="600"><tspan x="738.0" dy="0">CONFORMANCE.md</tspan></text>
 <text class="t2" x="738.0" y="149.0" text-anchor="middle"><tspan x="738.0" dy="0">which client</tspan><tspan x="738.0" dy="16">read which file,</tspan><tspan x="738.0" dy="16">and passed</tspan></text>
