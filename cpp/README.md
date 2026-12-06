@@ -104,12 +104,11 @@ code and name), and `std::invalid_argument` for a value out of range, before any
 
 ## In a motion capture program
 
-`examples/xingying_adapter.hpp` shows how FDT samples become what a motion capture program such as NOKOV XINGYING
-takes from a digital force plate: AMTI-like channels (force on the plate, z down, moments about the top surface
-centre), C3D type-2 channels, lab-frame force, centre of pressure and free moment from the plate's position and turn,
-and analog blocks of sub-frames per camera frame. It is a starting point for a driver, tested by
-the firmware; it has not been run inside XINGYING. [Chapter 24](../docs/24-nokov.md) describes XINGYING's
-plate file and conventions.
+`examples/mocap_adapter.hpp` shows how FDT samples become what a motion capture program takes from a digital force
+plate: AMTI-like channels (force on the plate, z down, moments about the top surface centre), C3D type-2 channels,
+lab-frame force, centre of pressure and free moment from the plate's position and turn, and analog blocks of
+sub-frames per camera frame. It is a starting point for a driver, covered by the C++ tests; it has not yet
+been run inside a motion capture program.
 
 ## How it was tested
 

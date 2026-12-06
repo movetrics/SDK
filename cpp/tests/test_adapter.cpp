@@ -1,10 +1,10 @@
-// The XINGYING sketch's arithmetic (examples/xingying_adapter.hpp) on the vocabulary vector's sample: wire
+// The motion capture sketch's arithmetic (examples/mocap_adapter.hpp) on the vocabulary vector's sample: wire
 // (12, 25, 812, 31, -44, 3) is Fx 12 N, Fy 25 N, Fz 812 N and moments 31, -44 and 3 N*m about the point 30 mm below
 // the top surface.
 //
 // Apache-2.0. Copyright 2026 Movetrics.
 
-#include "xingying_adapter.hpp"
+#include "mocap_adapter.hpp"
 
 #include "check.hpp"
 
@@ -12,7 +12,7 @@
 #include <vector>
 
 using namespace movetrics::fdt;
-using namespace movetrics::fdt::xingying;
+using namespace movetrics::fdt::mocap;
 
 namespace {
 
@@ -63,7 +63,7 @@ void channels() {
 
 void geometry() {
     check::counts().scope = "geometry";
-    // The two plates of a XINGYING sample forceplate.ini: diag(1, -1, -1) and diag(-1, 1, -1).
+    // The two plates of a sample plate file from a camera system: diag(1, -1, -1) and diag(-1, 1, -1).
     const PlateGeometry one = flat_plate(230, 250, 0);
     const PlateGeometry two = flat_plate(230, -270, 180);
     const double expect_one[3][3] = {{1, 0, 0}, {0, -1, 0}, {0, 0, -1}};

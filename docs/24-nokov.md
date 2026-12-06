@@ -202,7 +202,7 @@ Tested: an example file from XINGYING, read and written back, is identical byte 
 
 The C++ library in `cpp/` (C++17, no dependencies, CMake) opens the FDT on a Windows COM port, a Linux or macOS serial port, or TCP for the simulator, sets the rate, starts and stops the stream, and returns each plate's samples, sync events and gaps in SI units. `examples/sample_client.cpp` is a complete console program, and `cpp/README.md` shows how to build it with Visual Studio, MinGW-w64, GCC or Clang.
 
-`examples/xingying_adapter.hpp` holds the arithmetic between the FDT's stream and the force plate forms a motion capture program reads:
+`examples/mocap_adapter.hpp` holds the arithmetic between the FDT's stream and the force plate forms a motion capture program reads:
 
 | Function | Gives |
 |---|---|

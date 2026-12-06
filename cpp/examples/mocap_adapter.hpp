@@ -1,6 +1,6 @@
-// A sketch for engineers who bring the FDT into NOKOV XINGYING natively: the arithmetic between the FDT's stream and
-// the force-plate conventions XINGYING reads. Header only, on top of movetrics/fdt.hpp. It is a starting point for a
-// driver, not a driver: it has not been run inside XINGYING.
+// A sketch for engineers who bring the FDT into a motion capture program natively: the arithmetic between the FDT's
+// stream and the force-plate conventions such programs read for digital plates. Header only, on top of
+// movetrics/fdt.hpp. It is a starting point for a driver, not a driver: it has not been run inside such a program.
 //
 //   amti_channels()       the six channels of an AMTI-type plate: the force the subject applies to the plate, plate
 //                         axes with z down into the plate, moments about the centre of the top surface, N and N*m
@@ -15,8 +15,8 @@
 //
 // Apache-2.0. Copyright 2026 Movetrics.
 
-#ifndef MOVETRICS_FDT_XINGYING_ADAPTER_HPP
-#define MOVETRICS_FDT_XINGYING_ADAPTER_HPP
+#ifndef MOVETRICS_FDT_MOCAP_ADAPTER_HPP
+#define MOVETRICS_FDT_MOCAP_ADAPTER_HPP
 
 #include "movetrics/fdt.hpp"
 
@@ -28,7 +28,7 @@
 
 namespace movetrics {
 namespace fdt {
-namespace xingying {
+namespace mocap {
 
 // One plate's six channels, in the order Fx Fy Fz Mx My Mz.
 struct Channels {
@@ -179,8 +179,8 @@ private:
     std::vector<long long> done_frames_;
 };
 
-}  // namespace xingying
+}  // namespace mocap
 }  // namespace fdt
 }  // namespace movetrics
 
-#endif  // MOVETRICS_FDT_XINGYING_ADAPTER_HPP
+#endif  // MOVETRICS_FDT_MOCAP_ADAPTER_HPP
