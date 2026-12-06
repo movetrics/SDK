@@ -2,7 +2,7 @@
 
 Public edition of the SDK specification. Statements are marked code (read in the firmware), measured (seen on a device) or vector (covered by the test vectors).
 
-This chapter says how to decide whether an implementation of the host link conforms to the controller and to the SDK. The SDK clients are the Python package in [python/](../python/), the TypeScript client in [ts/](../ts/) and the MATLAB client in [matlab/](../matlab/), version 0.4.0.
+This chapter says how to decide whether an implementation of the host link conforms to the controller and to the SDK. The SDK clients are the Python package in [python/](../python/), the TypeScript client in [ts/](../ts/), the MATLAB client in [matlab/](../matlab/) and the C++ client in [cpp/](../cpp/), version 0.4.1.
 
 The protocol chapters describe firmware 1.2.8.0. Later firmware keeps the same frames and adds the capabilities listed in [COMPATIBILITY.md](../COMPATIBILITY.md) (the stream rate, sleep, the sync modes). Conformance has four levels.
 
@@ -53,9 +53,9 @@ A second kind of file, `vocabulary.json` (schema `movetrics-fdt-vocabulary-vecto
 
 ## 4. Codes outside L2 and L3
 
-Table 4.1 lists the codes that neither level covers. The Python encoder encodes only 0x01, 0x05, 0x1C, 0x22, 0x23, 0x26, 0x28 and 0x29, and it refuses every code in Table 4.1 with `UnsupportedCommandError`. The TypeScript command table holds the same eight codes; the MATLAB toolbox sends a subset of them.
+Table 4.1 lists the codes that neither level covers. The Python encoder encodes only 0x01, 0x05, 0x1C, 0x22, 0x23, 0x26, 0x28 and 0x29, and it refuses every code in Table 4.1 with `UnsupportedCommandError`. The TypeScript command table holds the same eight codes; the C++ encoder encodes the same eight and refuses every other code with `UnsupportedCommandError`; the MATLAB toolbox sends a subset of them.
 
-A run that sends any code in Table 4.1 is not a conformance run. Both command tables list 0x63 as refused too.
+A run that sends any code in Table 4.1 is not a conformance run. The Python and TypeScript command tables list 0x63 as refused too.
 
 Rows marked **do not send** are dangerous or internal. A general host client must never send them.
 
@@ -108,6 +108,7 @@ The offline commands need no hardware. The Python transport tests replace pyseri
 
 - Offline, Python (L0 and L1): `cd python && python3 -m unittest discover -s tests -t .`. The `-t .` is required: without it, three discovery imports fail. The form `python3 -m unittest discover -s python/tests -v`, run from the repository root, fails with `ModuleNotFoundError: No module named 'movetrics_fdt'`.
 - Offline, TypeScript (L0 and L1): `cd ts && npm test`, which runs `node --test "test/**/*.test.ts"`. The package needs Node 22.18 or later. The form `node --test ts/test/`, run from the root, fails with `Cannot find module`.
+- Offline, C++ (L0 and L1): `cmake -S cpp -B cpp/build && cmake --build cpp/build`, then `ctest --output-on-failure` in `cpp/build`. It needs CMake 3.16 or later and a C++17 compiler. CTest also runs the client end to end against the simulator when CMake finds Python 3.10 or later.
 - The whole matrix: `python3 tools/conformance.py` runs every client's suite and writes [CONFORMANCE.md](../CONFORMANCE.md) with `--write`. A client conforms to a file only when its tests read that file and pass.
 - L2 and L3 with the Python client, on an FDT that meets Section 5: connect (`FdtClient(SerialTransport(port))`), then L2 `get_firmware_version()` and `get_status()`; then L3 `keep_alive(300)`, `get_sync_mode()`, `set_rate(2000)`, `start_stream()`, read `samples()` for 30 s and count the `Gap` items, and `stop_stream()`. It conforms when every reply decodes, the samples arrive at the set rate per plate and no `Gap` appears. This is the run of Section 7.
 
@@ -124,13 +125,14 @@ The latest results of the offline suites are in [CONFORMANCE.md](../CONFORMANCE.
 - The Python suite, in the form of Section 6, passed. Its skips are all vector cases.
 - The Python encoder encodes 0x01, 0x05, 0x1C, 0x22, 0x23, 0x26, 0x28 and 0x29. It refuses each of the other 41 codes it knows with `UnsupportedCommandError`.
 - The TypeScript suite, in the form of Section 6, passed.
+- The C++ suite, in the form of Section 6, passed: the 53 byte-level cases, the sync events and the vocabulary, the client against a scripted FDT, and the end-to-end run against the simulator (Linux; simulated).
 - The vector totals of Table 3.1 (53 cases, 20 anchors, 33 derived) are checked by the Python vector test against the files, and passed.
 - The stream capture of Section 3 was decoded by the earlier Python reference parser: 19,057 sample messages, 0 invalid candidates, 0 discarded bytes, 0 bytes left over.
 - The identification capture was decoded with the reference frame check: six replies of 10, 9, 24, 85, 38 and 28 bytes, 194 bytes in all, each with a valid CRC and end marker.
 
 - L2 and L3 with the Python client on a real FDT (firmware 1.2.8.24, two plates, macOS, 2 November 2026; measured). Over USB: the version reply (`1.2.8.24`), a status reply of three 86-byte records, KEEP_ALIVE 300 acknowledged (an interval of 0 is refused by the client before it is sent), the sync-mode reply, and three streams of 30 s at 2,000 frames per second per plate, each at exactly 2,000 per second with no gap. Opening the port did not reset the FDT, and STOP stopped the stream. Over the BLE bridge: the same replies, and streams at 100, 200 and 500 frames per second per plate complete.
 
-Not yet measured with this SDK version: L2 and L3 with the TypeScript and MATLAB clients, and browser runs of Web Serial and Web Bluetooth.
+Not yet measured with this SDK version: L2 and L3 with the TypeScript, MATLAB and C++ clients, and browser runs of Web Serial and Web Bluetooth.
 
 ## 9. Known pitfalls
 

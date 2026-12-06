@@ -6,9 +6,19 @@ of your copy, NokovClient(server, library="...") or the environment variable MOV
 
 Every build of the library exports a flat C interface that no header declares (CreateClient, Initialize,
 SetDataCallback, ...: the client handle first, then the arguments of the C++ method of the same name; 2 for a NULL
-handle). This module calls it with ctypes, with the data layouts of NOKOV's published header NokovSDKTypes.h
-(version 1.3.0.12) declared again here. Before it connects, it writes a frame with known values, lets the library
-copy it (XingYing_CopyFrame) and reads every field back: a library whose layout differs is refused.
+handle). This module calls it with ctypes, with the data layouts of NOKOV's published header NokovSDKTypes.h declared
+again here. The header comes in two generations with the same version comment (1.3.0.12): in the library builds
+2.5.51.57 and 2.5.53.12 the frame ends after `params`; in NOKOV's SDK 4.1.0, whose header is also the current one
+on GitHub, it goes on with an extension block of 880,168 bytes (rigid-body angles, velocities and accelerations,
+which this module does not read). Before it connects, the module writes a
+full-size frame with known values in every field and in the extension block, lets the library copy it
+(XingYing_CopyFrame) and reads everything back: a library whose layout differs is refused, and
+NokovLibrary.frame_layout says which generation it copies ("classic" or "extended"). The buffers are full size, so a
+library of either generation copies into them without writing past their end.
+
+Libraries built with SDK 4.1.0 also export SetAnalogChCallback and SetNotifyMsgCallback. XINGYING sends force plate
+channels there per sub-frame, up to 80 channels by 30 sub-frames for each camera frame (NokovAnalogFrame), and says
+when something changes, for example the frame rate (NokovNotice). Both are read when the library exports them.
 
 The library runs in a child process (multiprocessing, spawn): a crash in it ends that process, not yours, and its
 network threads end with it. Call NokovClient from code under `if __name__ == "__main__":`, as spawn requires.
@@ -18,11 +28,14 @@ dropped and counted (NokovClient.dropped), never silently.
 Nothing is converted: positions in millimetres as XINGYING sends them (NOKOV's own drivers scale by 0.001); force
 plate forces in the unit set in XINGYING (Force Units: N, kgf or lbf; the stream does not say which); the force
 plate's point and free moment as the library gives them, since the header defines neither their units nor their
-frame. arrival is time.monotonic() when the library handed the item over.
+frame. timestamp is milliseconds since 1970-01-01, as NOKOV's SDK documentation states. arrival is
+time.monotonic() when the library handed the item over.
 
 Status: written from the header; run against NOKOV's GitHub builds 2.5.51.57 and 2.5.53.12 (x64) without a XINGYING
 server: loading, version, the layout check, a connection attempt that fails within the library's timeout, and a
-clean shutdown. Not yet run against XINGYING.
+clean shutdown. The SDK 4.1.0 parts (the extension block, analog channels, notifications, the frame rate
+description) are written from NOKOV's 4.1.0 header and tested on structures built in memory; not yet run against a
+4.1.0 library. Not yet run against XINGYING.
 """
 
 from __future__ import annotations
@@ -36,7 +49,7 @@ import time
 from collections import deque
 from collections.abc import AsyncIterator, Iterator
 from ctypes import (CDLL, CFUNCTYPE, POINTER, Structure, Union, byref, c_bool, c_char, c_char_p, c_float, c_int, c_long,
-                    c_longlong, c_short, c_ubyte, c_uint, c_void_p, cast)
+                    c_longlong, c_short, c_ubyte, c_uint, c_ulonglong, c_void_p, cast, sizeof)
 from dataclasses import dataclass, fields
 from typing import Any
 
@@ -44,7 +57,7 @@ ENV_LIBRARY = "MOVETRICS_NOKOV_SDK"
 KNOWN_VERSIONS = frozenset({"2.5.51.57", "2.5.53.12"})  # the builds in NOKOV's GitHub repositories, checked here
 VERBOSITY_NONE, VERBOSITY_INFO, VERBOSITY_WARNING, VERBOSITY_ERROR, VERBOSITY_DEBUG = range(5)
 
-# NokovSDKTypes.h 1.3.0.12: model limits and descriptor types.
+# NokovSDKTypes.h: model limits and descriptor types. The last group came with SDK 4.1.0.
 MAX_MODELS = 200
 MAX_RIGIDBODIES = 1000
 MAX_NAMELENGTH = 256
@@ -56,7 +69,17 @@ MAX_LABELED_MARKERS = 1000
 MAX_UNLABELED_MARKERS = 1000
 MAX_FORCEPLATES = 8
 MAX_ANALOG_CHANNELS = 32
+MAX_MSG_LENGTH = 100
 DESCRIPTOR_MARKERSET, DESCRIPTOR_RIGIDBODY, DESCRIPTOR_SKELETON, DESCRIPTOR_FORCEPLATE, DESCRIPTOR_MARKERSET_EX = range(5)
+MAX_ANALOG_CHANNELS_EX = 80  # MAX_ANALOG_CHANNELSEX: channels in one analog-channel frame
+MAX_ANALOG_SUBFRAMES = 30  # sub-frames per camera frame in one analog-channel frame
+EXTEND_DATA_SLOTS = 10  # ExtendDataEndType: entries in a frame's extension block
+EXTEND_DATA_RIGID_BODY = 1  # ExtendDataRigidBody
+DESCRIPTOR_PARAM = 5  # Descriptor_Param: sDataParam, the frame rate
+# NotifyType: what a notification is about. A frame rate change carries the new rate in its first parameter.
+(NOTIFY_RIGID_BODY_CHANGE, NOTIFY_SKELETON_CHANGE, NOTIFY_DATA_CHANGE, NOTIFY_START_PLAY, NOTIFY_PAUSE_PLAY,
+ NOTIFY_FRAME_RATE_CHANGE) = range(1, 7)
+NOTIFY_ADD, NOTIFY_REMOVE, NOTIFY_COVER, NOTIFY_UPDATE = range(1, 5)  # NotifyAction
 
 _Point = c_float * 3  # MarkerData: x, y, z
 
@@ -80,7 +103,7 @@ class _SkeletonData(Structure):  # sSkeletonData
     _fields_ = [("skeletonID", c_int), ("nRigidBodies", c_int), ("RigidBodyData", POINTER(_RigidBodyData))]
 
 
-class _Frame(Structure):  # sFrameOfMocapData
+class _Frame(Structure):  # sFrameOfMocapData up to params: all of it in the GitHub builds' header
     _fields_ = [("iFrame", c_int), ("nMarkerSets", c_int), ("MocapData", _MarkerSetData * MAX_MODELS),
                 ("nOtherMarkers", c_int), ("OtherMarkers", POINTER(_Point)),
                 ("nRigidBodies", c_int), ("RigidBodies", _RigidBodyData * MAX_RIGIDBODIES),
@@ -89,6 +112,47 @@ class _Frame(Structure):  # sFrameOfMocapData
                 ("nAnalogdatas", c_int), ("Analogdata", c_float * MAX_ANALOG_CHANNELS),
                 ("fLatency", c_float), ("Timecode", c_uint), ("TimecodeSubframe", c_uint),
                 ("iTimeStamp", c_longlong), ("params", c_short)]
+
+
+class _RigidBodyExtendData(Structure):  # sRigidBodyExtendData (SDK 4.1.0)
+    _fields_ = [("ID", c_int), ("roll", c_float), ("pitch", c_float), ("yaw", c_float), ("rollVel", c_float),
+                ("pitchVel", c_float), ("yawVel", c_float), ("rollAvel", c_float), ("pitchAvel", c_float),
+                ("yawAvel", c_float), ("xVel", c_float), ("yVel", c_float), ("zVel", c_float), ("rVel", c_float),
+                ("xAvel", c_float), ("yAvel", c_float), ("zAvel", c_float), ("rAvel", c_float),
+                ("reserve", c_int * 4)]
+
+
+class _ExtendDataUnion(Union):
+    _fields_ = [("rigidBodyExtend", _RigidBodyExtendData * MAX_RIGIDBODIES), ("pPointParam", c_void_p)]
+
+
+class _ExtendData(Structure):  # sExtendData (SDK 4.1.0)
+    _fields_ = [("type", c_int), ("number", c_int), ("length", c_int), ("extendData", _ExtendDataUnion)]
+
+
+class _FrameExtendData(Structure):  # sFrameExtendData (SDK 4.1.0)
+    _fields_ = [("nExtendDataNum", c_int), ("extendData", _ExtendData * EXTEND_DATA_SLOTS)]
+
+
+class _FrameOfMocapData(_Frame):  # sFrameOfMocapData of SDK 4.1.0: the frame above, then the extension block
+    # Callbacks are read through _Frame, the part both generations share: a frame from a GitHub build ends there.
+    _fields_ = [("extendData", _FrameExtendData)]
+
+
+class _AnalogChannelFrame(Structure):  # sFrameOfAnalogChannelData (SDK 4.1.0)
+    _fields_ = [("iFrame", c_int), ("nAnalogdatas", c_int), ("nSubFrame", c_int),
+                ("Analogdata", (c_float * MAX_ANALOG_SUBFRAMES) * MAX_ANALOG_CHANNELS_EX),  # [channel][sub-frame]
+                ("Timecode", c_uint), ("TimecodeSubframe", c_uint), ("iTimeStamp", c_longlong), ("params", c_short)]
+
+
+class _NotifyMsg(Structure):  # sNotifyMsg
+    _fields_ = [("nType", c_int), ("nValue", c_int), ("nParam1", c_int), ("nParam2", c_int), ("nParam3", c_int),
+                ("nParam4", c_int), ("nTimeStamp", c_ulonglong), ("sMsg", c_char * MAX_MSG_LENGTH)]
+
+
+class _DataParam(Structure):  # sDataParam (SDK 4.1.0, descriptor type 5)
+    _fields_ = [("nFrameRate", c_int), ("nReserve1", c_int), ("nReserve2", c_int), ("nReserve3", c_int),
+                ("nReserve4", c_int)]
 
 
 class _ForcePlateData(Structure):  # sForcePlateData
@@ -133,7 +197,7 @@ class _DescriptionData(Union):
                 ("RigidBodyDescription", POINTER(_RigidBodyDescription)),
                 ("SkeletonDescription", POINTER(_SkeletonDescription)),
                 ("ForcePlateDescription", POINTER(_ForcePlateDescription)),
-                ("MarkerSetData", POINTER(_MarkerSetData))]
+                ("MarkerSetData", POINTER(_MarkerSetData)), ("DataParam", POINTER(_DataParam))]
 
 
 class _DataDescription(Structure):  # sDataDescription
@@ -147,6 +211,8 @@ class _DataDescriptions(Structure):  # sDataDescriptions
 _DATA_CALLBACK = CFUNCTYPE(None, POINTER(_Frame), c_void_p)
 _FORCE_PLATE_CALLBACK = CFUNCTYPE(None, POINTER(_ForcePlates), c_void_p)
 _MESSAGE_CALLBACK = CFUNCTYPE(None, c_int, c_char_p)
+_ANALOG_CALLBACK = CFUNCTYPE(None, POINTER(_AnalogChannelFrame), c_void_p)
+_NOTIFY_CALLBACK = CFUNCTYPE(None, POINTER(_NotifyMsg), c_void_p)
 
 
 class NokovSdkError(RuntimeError):
@@ -164,6 +230,9 @@ class NokovLibrary:
     version: str  # XingYing_GetVersion
     known_version: bool  # one of KNOWN_VERSIONS
     layout_problems: tuple[str, ...]  # empty when the copy test read every field back
+    frame_layout: str = "classic"  # "extended" also copies SDK 4.1.0's extension block; "unknown" if the check failed
+    analog_channels: bool = False  # exports SetAnalogChCallback (NokovAnalogFrame)
+    notifications: bool = False  # exports SetNotifyMsgCallback (NokovNotice)
 
     @property
     def layout_ok(self) -> bool:
@@ -210,8 +279,9 @@ class NokovSkeleton:
 
 @dataclass(frozen=True)
 class NokovFrame:
-    """One sFrameOfMocapData. timestamp is the header's "FrameGroup timestamp" (unit not stated); latency and params
-    are "host defined"."""
+    """One sFrameOfMocapData. timestamp is the header's "FrameGroup timestamp", in milliseconds since 1970-01-01
+    (NOKOV's SDK documentation); latency and params are "host defined" (in NOKOV's sample, params bit 0 means
+    recording and bit 1 means the tracked models changed)."""
 
     frame: int
     arrival: float
@@ -246,10 +316,51 @@ class NokovForcePlates:
 
 
 @dataclass(frozen=True)
+class NokovAnalogFrame:
+    """One sFrameOfAnalogChannelData (libraries built with SDK 4.1.0): every analog channel XINGYING streams, force
+    plate channels among them, with all the sub-frames of one camera frame. channels[c][s] is channel c in sub-frame
+    s, in the unit XINGYING gives the channel. timestamp, timecode and params as in NokovFrame."""
+
+    frame: int
+    arrival: float
+    timestamp: int
+    timecode: int
+    timecode_subframe: int
+    params: int
+    channels: tuple[tuple[float, ...], ...]
+    clamped: tuple[str, ...] = ()
+
+    @property
+    def subframes(self) -> int:
+        return len(self.channels[0]) if self.channels else 0
+
+
+@dataclass(frozen=True)
+class NokovNotice:
+    """One sNotifyMsg: XINGYING says something changed. kind is a NOTIFY_* value (NOTIFY_FRAME_RATE_CHANGE carries
+    the new rate in params[0]); action is NOTIFY_ADD, NOTIFY_REMOVE, NOTIFY_COVER or NOTIFY_UPDATE; timestamp in ms."""
+
+    kind: int
+    action: int
+    params: tuple[int, int, int, int]
+    timestamp: int
+    text: str
+    arrival: float
+
+    @property
+    def frame_rate(self) -> int | None:
+        return self.params[0] if self.kind == NOTIFY_FRAME_RATE_CHANGE else None
+
+
+@dataclass(frozen=True)
 class NokovMessage:
     level: int  # the library's message id; -1 for this module's own notes
     text: str
     arrival: float
+
+
+# What NokovClient.get() and items() return.
+NokovItem = NokovFrame | NokovForcePlates | NokovAnalogFrame | NokovNotice | NokovMessage
 
 
 @dataclass(frozen=True)
@@ -298,6 +409,7 @@ class NokovDescriptions:
     force_plates: tuple[NokovForcePlateDescription, ...] = ()
     other_types: tuple[int, ...] = ()  # descriptor types this module does not read (4, MarkerSetEx, ...)
     clamped: tuple[str, ...] = ()
+    frame_rate: int | None = None  # the camera frame rate, from the Descriptor_Param description (SDK 4.1.0)
 
 
 # --- From the library's structures to dataclasses ------------------------------------------------------------------
@@ -387,6 +499,22 @@ def _force_plates_from_c(plates: _ForcePlates, arrival: float) -> NokovForcePlat
                                      float(plates.ForcePlates[i].Mfree)) for i in range(count)))
 
 
+def _analog_frame_from_c(data: _AnalogChannelFrame, arrival: float) -> NokovAnalogFrame:
+    clamped: list[str] = []
+    channels = _count(data.nAnalogdatas, MAX_ANALOG_CHANNELS_EX, "analog channels", clamped)
+    subframes = _count(data.nSubFrame, MAX_ANALOG_SUBFRAMES, "analog sub-frames", clamped)
+    values = tuple(tuple(float(value) for value in data.Analogdata[channel][:subframes]) for channel in range(channels))
+    return NokovAnalogFrame(frame=int(data.iFrame), arrival=arrival, timestamp=int(data.iTimeStamp),
+                            timecode=int(data.Timecode), timecode_subframe=int(data.TimecodeSubframe),
+                            params=int(data.params), channels=values, clamped=tuple(clamped))
+
+
+def _notice_from_c(message: _NotifyMsg, arrival: float) -> NokovNotice:
+    return NokovNotice(kind=int(message.nType), action=int(message.nValue),
+                       params=(int(message.nParam1), int(message.nParam2), int(message.nParam3), int(message.nParam4)),
+                       timestamp=int(message.nTimeStamp), text=_text(message.sMsg), arrival=arrival)
+
+
 def _server_from_c(server: _ServerDescription) -> NokovServer:
     return NokovServer(host_present=bool(server.HostPresent), host_name=_text(server.szHostComputerName),
                        host_address=_version(server.HostComputerAddress), app=_text(server.szHostApp),
@@ -402,6 +530,7 @@ def _rigid_body_description(item: _RigidBodyDescription) -> NokovRigidBodyDescri
 def _descriptions_from_c(descriptions: _DataDescriptions) -> NokovDescriptions:
     clamped: list[str] = []
     marker_sets, bodies, skeletons, plates, other = [], [], [], [], []
+    frame_rate: int | None = None
     for index in range(_count(descriptions.nDataDescriptions, MAX_MODELS, "descriptions", clamped)):
         item = descriptions.arrDataDescriptions[index]
         kind = int(item.type)
@@ -429,10 +558,13 @@ def _descriptions_from_c(descriptions: _DataDescriptions) -> NokovDescriptions:
                 corners=tuple(_point(row) for row in plate.fCorners),
                 plate_type=int(plate.iPlateType), channel_data_type=int(plate.iChannelDataType),
                 channel_names=tuple(_text(plate.szChannelNames[i].value) for i in range(count))))
+        elif kind == DESCRIPTOR_PARAM and item.Data.DataParam:
+            frame_rate = int(item.Data.DataParam.contents.nFrameRate)
         else:
             other.append(kind)
-    return NokovDescriptions(tuple(marker_sets), tuple(bodies), tuple(skeletons), tuple(plates), tuple(other),
-                             tuple(clamped))
+    return NokovDescriptions(marker_sets=tuple(marker_sets), rigid_bodies=tuple(bodies), skeletons=tuple(skeletons),
+                             force_plates=tuple(plates), other_types=tuple(other), clamped=tuple(clamped),
+                             frame_rate=frame_rate)
 
 
 # --- The library -----------------------------------------------------------------------------------------------------
@@ -479,9 +611,17 @@ def _load(path: str) -> CDLL:
     lib.FreeDataDescriptions.argtypes = [handle, POINTER(_DataDescriptions)]
     lib.FreeDataDescriptions.restype = c_int
     lib.XingYing_GetVersion.argtypes, lib.XingYing_GetVersion.restype = [POINTER(c_ubyte)], None
-    lib.XingYing_CopyFrame.argtypes = [POINTER(_Frame), POINTER(_Frame)]
+    # Full-size frames for the copy: a library built with the SDK 4.1.0 header copies 1,032,376 bytes (x64).
+    lib.XingYing_CopyFrame.argtypes = [POINTER(_FrameOfMocapData), POINTER(_FrameOfMocapData)]
     lib.XingYing_CopyFrame.restype = c_int
-    lib.XingYing_FreeFrame.argtypes, lib.XingYing_FreeFrame.restype = [POINTER(_Frame)], c_int
+    lib.XingYing_FreeFrame.argtypes, lib.XingYing_FreeFrame.restype = [POINTER(_FrameOfMocapData)], c_int
+    # Only libraries built with SDK 4.1.0 have these; the GitHub builds may not.
+    if hasattr(lib, "SetAnalogChCallback"):
+        lib.SetAnalogChCallback.argtypes = [handle, _ANALOG_CALLBACK, c_void_p]
+        lib.SetAnalogChCallback.restype = c_int
+    if hasattr(lib, "SetNotifyMsgCallback"):
+        lib.SetNotifyMsgCallback.argtypes = [handle, _NOTIFY_CALLBACK, c_void_p]
+        lib.SetNotifyMsgCallback.restype = c_int
     return lib
 
 
@@ -491,9 +631,10 @@ def _library_version(lib: CDLL) -> str:
     return _version(parts)
 
 
-def _test_frame() -> tuple[_Frame, list[Any]]:
-    """A frame with a known value in every field the conversion reads, and the arrays it points to."""
-    frame, keep = _Frame(), []
+def _test_frame() -> tuple[_FrameOfMocapData, list[Any]]:
+    """A full-size frame with a known value in every field the conversion reads and in the extension block, and the
+    arrays it points to."""
+    frame, keep = _FrameOfMocapData(), []
     frame.iFrame, frame.nMarkerSets = 4242, 1
     points = (_Point * 2)(_Point(1, 2, 3), _Point(4, 5, 6))
     frame.MocapData[0].szName, frame.MocapData[0].nMarkers = b"set0", 2
@@ -521,30 +662,59 @@ def _test_frame() -> tuple[_Frame, list[Any]]:
         frame.Analogdata[k] = 1.25 * (k + 1)
     frame.fLatency, frame.Timecode, frame.TimecodeSubframe = 0.0125, 123456, 7
     frame.iTimeStamp, frame.params = 1234567890123, 3
+    block = frame.extendData
+    block.nExtendDataNum = 1
+    entry = block.extendData[0]
+    entry.type, entry.number, entry.length = EXTEND_DATA_RIGID_BODY, 1, sizeof(_RigidBodyExtendData)
+    # ID and roll stay 0: they share their 8 bytes with the union's reserved pointer, which so reads as NULL.
+    record = entry.extendData.rigidBodyExtend[0]
+    record.pitch, record.yaw, record.xVel, record.rAvel, record.reserve[3] = -0.25, 1.5, 120.0, -3.0, 7
     keep += [points, others, body_points, ids, sizes, bones]
     return frame, keep
 
 
-def _layout_problems(lib: CDLL) -> list[str]:
-    """Copy a known frame with the library's XingYing_CopyFrame and compare every field read back."""
+def _extension(frame: _FrameOfMocapData) -> tuple[float, ...]:
+    """The extension block's fields that _test_frame sets."""
+    block = frame.extendData
+    entry = block.extendData[0]
+    record = entry.extendData.rigidBodyExtend[0]
+    return (block.nExtendDataNum, entry.type, entry.number, entry.length, record.ID, record.roll, record.pitch,
+            record.yaw, record.xVel, record.rAvel, record.reserve[3])
+
+
+def _layout_check(lib: CDLL) -> tuple[list[str], str]:
+    """Copy a known full-size frame with the library's XingYing_CopyFrame and compare everything read back. Returns
+    the differences and the frame layout the library copies: "extended" copies the extension block, "classic"
+    (a library built with the older header) leaves it as it was, zero; "unknown" when anything differs."""
     source, keep = _test_frame()
-    copy = _Frame()
-    code = lib.XingYing_CopyFrame(byref(source), byref(copy))
-    if code != 0:
-        return [f"XingYing_CopyFrame returned {code}"]
+    copy = _FrameOfMocapData()
     try:
-        wrote, read = _frame_from_c(source, 0.0), _frame_from_c(copy, 0.0)
-        return [f"{item.name}: wrote {getattr(wrote, item.name)!r}, the library copied {getattr(read, item.name)!r}"
-                for item in fields(NokovFrame) if getattr(wrote, item.name) != getattr(read, item.name)]
+        code = lib.XingYing_CopyFrame(byref(source), byref(copy))
+        if code != 0:
+            return [f"XingYing_CopyFrame returned {code}"], "unknown"
+        try:
+            wrote, read = _frame_from_c(source, 0.0), _frame_from_c(copy, 0.0)
+            problems = [f"{item.name}: wrote {getattr(wrote, item.name)!r}, the library copied "
+                        f"{getattr(read, item.name)!r}"
+                        for item in fields(NokovFrame) if getattr(wrote, item.name) != getattr(read, item.name)]
+            written, copied = _extension(source), _extension(copy)
+            if copied != written and any(copied):
+                problems.append(f"extension block: wrote {written!r}, the library copied {copied!r}")
+            if problems:
+                return problems, "unknown"
+            return problems, "extended" if copied == written else "classic"
+        finally:
+            lib.XingYing_FreeFrame(byref(copy))
     finally:
-        lib.XingYing_FreeFrame(byref(copy))
         keep.clear()  # the source frame's arrays were needed until here
 
 
 def _describe_library(path: str) -> tuple[CDLL, NokovLibrary]:
     lib = _load(path)
     version = _library_version(lib)
-    return lib, NokovLibrary(path, version, version in KNOWN_VERSIONS, tuple(_layout_problems(lib)))
+    problems, layout = _layout_check(lib)
+    return lib, NokovLibrary(path, version, version in KNOWN_VERSIONS, tuple(problems), layout,
+                             hasattr(lib, "SetAnalogChCallback"), hasattr(lib, "SetNotifyMsgCallback"))
 
 
 # --- The child process -----------------------------------------------------------------------------------------------
@@ -563,7 +733,7 @@ def _client_worker(path: str, server: str, out: Any, stop: Any, options: dict[st
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # the parent decides when to stop
     # The queue is flushed when this process exits, so the last messages (an error, "stopped") arrive; the parent
     # reads until then, and ends the process if it does not finish.
-    dropped = {"frames": 0, "force_plates": 0, "messages": 0}
+    dropped = {"frames": 0, "force_plates": 0, "analog": 0, "notices": 0, "messages": 0}
 
     def put(item: Any, kind: str) -> None:
         try:
@@ -580,8 +750,8 @@ def _client_worker(path: str, server: str, out: Any, stop: Any, options: dict[st
         out.put(("error", f"loading {path} failed: {error!r}", None))
         return
     if library.layout_problems:
-        out.put(("error", "the library's data layout differs from NokovSDKTypes.h 1.3.0.12: "
-                 + "; ".join(library.layout_problems), library))
+        out.put(("error", "the library's data layout differs from NOKOV's NokovSDKTypes.h as this module declares "
+                 "it: " + "; ".join(library.layout_problems), library))
         return
     handle = c_void_p()
     code = lib.CreateClient(byref(handle))
@@ -619,11 +789,37 @@ def _client_worker(path: str, server: str, out: Any, stop: Any, options: dict[st
             except BaseException:
                 pass
 
+    @_ANALOG_CALLBACK
+    def on_analog(pointer: Any, _user: Any) -> None:
+        try:
+            if pointer:
+                put(_analog_frame_from_c(pointer.contents, time.monotonic()), "analog")
+        except BaseException as error:  # pragma: no cover
+            try:
+                put(NokovMessage(-1, f"analog channels could not be read: {error!r}", time.monotonic()), "messages")
+            except BaseException:
+                pass
+
+    @_NOTIFY_CALLBACK
+    def on_notice(pointer: Any, _user: Any) -> None:
+        try:
+            if pointer:
+                put(_notice_from_c(pointer.contents, time.monotonic()), "notices")
+        except BaseException as error:  # pragma: no cover
+            try:
+                put(NokovMessage(-1, f"a notification could not be read: {error!r}", time.monotonic()), "messages")
+            except BaseException:
+                pass
+
     try:
         lib.SetVerbosityLevel(handle, int(options["verbosity"]))
         lib.SetMessageCallback(handle, on_message)
         lib.SetDataCallback(handle, on_frame, None)
         lib.SetForcePlateCallback(handle, on_force_plates, None)
+        if library.notifications:
+            lib.SetNotifyMsgCallback(handle, on_notice, None)
+        if library.analog_channels and options.get("analog_channels", True):
+            lib.SetAnalogChCallback(handle, on_analog, None)
         started = time.monotonic()
         code = lib.Initialize(handle, server.encode("utf-8"))
         if code != 0:
@@ -692,19 +888,22 @@ class NokovClient:
         if __name__ == "__main__":
             with NokovClient("10.1.1.198", library="libnokov_sdk.so") as nokov:
                 print(nokov.server, nokov.descriptions.force_plates)
-                for item in nokov.items():          # NokovFrame, NokovForcePlates or NokovMessage
+                for item in nokov.items():  # NokovFrame, NokovForcePlates, NokovAnalogFrame, NokovNotice, NokovMessage
                     ...
 
     server is the address XINGYING broadcasts on (its data broadcast panel; 10.1.1.198 by default). The library's own
     Initialize gives up after about 5 s when nothing answers; connect_timeout_s bounds the whole start. verbosity is
-    passed to the library: its error messages (why a connection failed) come from VERBOSITY_ERROR on."""
+    passed to the library: its error messages (why a connection failed) come from VERBOSITY_ERROR on.
+    analog_channels=False leaves out the analog-channel frames of a library that sends them (one per camera frame)."""
 
     def __init__(self, server: str, *, library: str | os.PathLike[str] | None = None, connect_timeout_s: float = 30.0,
-                 queue_size: int = 4096, verbosity: int = VERBOSITY_ERROR, wait_force_plates_ms: int | None = None):
+                 queue_size: int = 4096, verbosity: int = VERBOSITY_ERROR, wait_force_plates_ms: int | None = None,
+                 analog_channels: bool = True):
         self.server_address = server
         self.library_path = library_path(library)
         self.connect_timeout_s, self.queue_size = connect_timeout_s, queue_size
-        self._options = {"verbosity": verbosity, "wait_force_plates_ms": wait_force_plates_ms}
+        self._options = {"verbosity": verbosity, "wait_force_plates_ms": wait_force_plates_ms,
+                         "analog_channels": analog_channels}
         self.library: NokovLibrary | None = None
         self.server: NokovServer | None = None
         self.descriptions: NokovDescriptions | None = None
@@ -714,6 +913,7 @@ class NokovClient:
         self._process: Any = None
         self._queue: Any = None
         self._stop: Any = None
+        self._early: deque[NokovItem] = deque()  # stream items that came before "ready", for get()
         self._closed = False
 
     def __enter__(self) -> NokovClient:
@@ -747,6 +947,10 @@ class NokovClient:
                 continue
             if isinstance(message, NokovMessage):
                 self.messages.append(message)
+            elif not isinstance(message, tuple):
+                # XINGYING streams from the moment Initialize connects, while the child still reads the
+                # descriptions: keep those items for get() instead of losing them.
+                self._early.append(message)
             elif message[0] == "ready":
                 _, self.library, self.server, self.descriptions, self.force_plate_init = message
                 return self
@@ -756,10 +960,12 @@ class NokovClient:
                 said = [item.text.strip() for item in self.messages if item.level >= VERBOSITY_ERROR and item.text.strip()]
                 raise NokovSdkError(message[1] + (f" (the library said: {said[-1]})" if said else ""))
 
-    def get(self, timeout: float | None = None) -> NokovFrame | NokovForcePlates | NokovMessage | None:
+    def get(self, timeout: float | None = None) -> NokovItem | None:
         """The next item, or None when nothing came within timeout seconds."""
         if self._process is None:
             raise NokovSdkError("the client is not open")
+        if self._early:
+            return self._early.popleft()
         try:
             item = self._queue.get(timeout=timeout)
         except queue_module.Empty:
@@ -773,14 +979,14 @@ class NokovClient:
             raise NokovSdkError(str(item[1]))
         return item
 
-    def items(self) -> Iterator[NokovFrame | NokovForcePlates | NokovMessage]:
+    def items(self) -> Iterator[NokovItem]:
         """Everything XINGYING sends, in arrival order, until close()."""
         while not self._closed and self._process is not None:
             item = self.get(timeout=0.5)
             if item is not None:
                 yield item
 
-    async def aitems(self) -> AsyncIterator[NokovFrame | NokovForcePlates | NokovMessage]:
+    async def aitems(self) -> AsyncIterator[NokovItem]:
         """items() for asyncio code; the waiting happens in a worker thread."""
         loop = asyncio.get_running_loop()
         while not self._closed and self._process is not None:
@@ -823,7 +1029,8 @@ class NokovClient:
             self._queue.close()
 
 
-__all__ = ["ENV_LIBRARY", "KNOWN_VERSIONS", "NokovClient", "NokovDescriptions", "NokovForcePlate",
-           "NokovForcePlateDescription", "NokovForcePlates", "NokovFrame", "NokovLibrary", "NokovMarker",
-           "NokovMarkerSetDescription", "NokovMessage", "NokovRigidBody", "NokovRigidBodyDescription", "NokovSdkError",
-           "NokovServer", "NokovSkeleton", "NokovSkeletonDescription", "check_library", "library_path"]
+__all__ = ["ENV_LIBRARY", "KNOWN_VERSIONS", "NOTIFY_FRAME_RATE_CHANGE", "NokovAnalogFrame", "NokovClient",
+           "NokovDescriptions", "NokovForcePlate", "NokovForcePlateDescription", "NokovForcePlates", "NokovFrame",
+           "NokovItem", "NokovLibrary", "NokovMarker", "NokovMarkerSetDescription", "NokovMessage", "NokovNotice",
+           "NokovRigidBody", "NokovRigidBodyDescription", "NokovSdkError", "NokovServer", "NokovSkeleton",
+           "NokovSkeletonDescription", "check_library", "library_path"]

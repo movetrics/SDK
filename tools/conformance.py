@@ -2,9 +2,10 @@
 """Run every client's test suite and write the conformance matrix (CONFORMANCE.md).
 
 A client conforms to a vector file when its test suite reads that file and the suite passes. The matrix says, for
-each shared file (vectors/*.json, the sync-event goldens, the K5 C3D fixture), which clients do. With --android it
-also runs the Movetrics Android app's Kotlin client, which needs the Android SDK. It never marks a file passed for a client whose
-tests do not read it.
+each shared file (vectors/*.json, the sync-event goldens, the K5 C3D fixture), which clients do: Python,
+TypeScript, MATLAB (in GNU Octave) and C++ (CMake and CTest). With --android it also runs the Movetrics Android
+app's Kotlin client, which needs the Android SDK. It never marks a file passed for a client whose tests do not read
+it.
 
     python3 tools/conformance.py [--android PATH] [--write]
 
@@ -20,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SDK = Path(__file__).resolve().parent.parent
@@ -75,6 +77,28 @@ def matlab_client() -> dict:
             "reads": files_read(SDK / "matlab" / "tests", ("*.m",))}
 
 
+def cpp_client() -> dict:
+    """The C++ library: CMake builds it and CTest runs its vector, client and adapter tests, and the end-to-end test
+    against the Python simulator when Python 3.10+ is there."""
+    reads = files_read(SDK / "cpp" / "tests", ("*.cpp", "*.hpp"))
+    cmake, ctest = shutil.which("cmake"), shutil.which("ctest")
+    if not cmake or not ctest:
+        return {"name": "C++", "ran": False, "why": "CMake not installed", "reads": reads}
+    with tempfile.TemporaryDirectory() as build:
+        log = ""
+        ok = True
+        for command in ([cmake, "-S", str(SDK / "cpp"), "-B", build, "-DCMAKE_BUILD_TYPE=Release"],
+                        [cmake, "--build", build, "--config", "Release"],
+                        [ctest, "-C", "Release", "--output-on-failure"]):
+            ok, out = run(command, Path(build))
+            log += out
+            if not ok:
+                break
+    summary = re.findall(r"^(\d+% tests passed.*)$", log, re.M)
+    return {"name": "C++", "ran": True, "ok": ok, "summary": summary[-1] if summary else "build failed",
+            "reads": reads}
+
+
 def kotlin_client(android: Path | None) -> dict:
     name = "Kotlin (Android fdt-core)"
     if android is None or not (android / "fdt-core").is_dir():
@@ -124,7 +148,7 @@ def main() -> int:
     parser.add_argument("--android", type=Path, help="path to a checkout of the Movetrics Android app, to add its Kotlin client")
     parser.add_argument("--write", action="store_true", help="rewrite CONFORMANCE.md")
     args = parser.parse_args()
-    clients = [python_client(), typescript_client(), matlab_client()]
+    clients = [python_client(), typescript_client(), matlab_client(), cpp_client()]
     if args.android is not None:
         clients.append(kotlin_client(args.android))
     text = matrix(clients)

@@ -8,14 +8,14 @@ Context for AI coding agents (Claude Code, Cursor, Copilot, ChatGPT, Codex and o
 - **FDT** (Force Data Terminal): the box the plates connect to. It sends one 24-byte frame per plate per sample to a host over USB-C (a serial port) or Bluetooth (through an ESP32-S3 bridge). Default 1,000 samples per second per plate from firmware 1.2.8.8 (500 before); the host can set 50 to 2,000.
 - **Movetrics Studio**: the desktop recorder. It exports CSV and C3D files. The SDK reads both.
 - **Movetrics Cloud**: stores recordings and computes results (jump height and others) with the Movetrics engine. Read-only HTTP API at `https://beta.movetrics.com/api/v1`, personal access token in `MOVETRICS_TOKEN`. Every result names its `method` and `method_version`.
-- **This SDK**: the protocol specification (`docs/`), shared test vectors (`vectors/`), clients in Python (`python/`), TypeScript (`ts/`) and MATLAB (`matlab/`), Excel Power Query (`excel/`), examples (`examples/`), contracts (`contracts/`) and the docs site (`site/`). Apache 2.0.
+- **This SDK**: the protocol specification (`docs/`), shared test vectors (`vectors/`), clients in Python (`python/`), TypeScript (`ts/`), MATLAB (`matlab/`) and C++ (`cpp/`), Excel Power Query (`excel/`), examples (`examples/`), contracts (`contracts/`) and the docs site (`site/`). Apache 2.0.
 
 ## 2. Pick the path from the user's goal
 
 | The user wants | Use | Start from |
 |---|---|---|
 | Results or recordings they already have in Movetrics Cloud | `CloudClient` (Python), `movetrics.Cloud` (MATLAB), Power Query (Excel) | `examples/python/cloud_results.py`, `excel/README.md` |
-| Live data from an FDT on this computer | `FdtClient` + `SerialTransport` (Python), `FdtClient` + `WebSerialTransport` (browser), `movetrics.Fdt` (MATLAB) | `examples/python/read_stream.py`, `examples/web/` |
+| Live data from an FDT on this computer | `FdtClient` + `SerialTransport` (Python), `FdtClient` + `WebSerialTransport` (browser), `movetrics.Fdt` (MATLAB), `movetrics::fdt::Client` (C++) | `examples/python/read_stream.py`, `examples/web/`, `cpp/examples/sample_client.cpp` |
 | Files from Studio | `read_studio_csv`, `read_studio_c3d` → `Recording.from_studio` | `docs/18-export-formats.md` |
 | Files for other tools | `write_csv`, `write_c3d`, `write_mot` | `docs/21-writing-files.md` |
 | Recording next to EMG, EEG or cameras | Lab Streaming Layer: `LslBridge` (Python), `movetrics.LslBridge` (MATLAB), `LslRelay` with `movetrics-fdt lsl-relay` (a web page); the sync modes, `sync.align` | `docs/22-lsl-and-sync.md`, `examples/python/lsl_stream.py`, `matlab/examples/lsl_stream.m` |
@@ -55,7 +55,7 @@ async def main():
 asyncio.run(main())
 ```
 
-TypeScript in a browser: `new FdtClient(await WebSerialTransport.open(await navigator.serial.requestPort()))`, then `setRate`, `startStream`, `for await (const item of client.samples())`. MATLAB: `f = movetrics.Fdt("COM3"); f.setRate(1000); f.start(); d = f.read(2); f.stop();`. Check the exact signatures in `python/README.md`, `ts/README.md` and `matlab/README.md` before you rely on them; they are the source of truth, this file is a map.
+TypeScript in a browser: `new FdtClient(await WebSerialTransport.open(await navigator.serial.requestPort()))`, then `setRate`, `startStream`, `for await (const item of client.samples())`. MATLAB: `f = movetrics.Fdt("COM3"); f.setRate(1000); f.start(); d = f.read(2); f.stop();`. C++: `fdt::Client client(fdt::open_link("COM3"));`, then `set_rate`, `start_stream`, `poll(20)` in a loop (each item a `Sample`, `Event` or `Gap`), `stop_stream`. Check the exact signatures in `python/README.md`, `ts/README.md`, `matlab/README.md` and `cpp/README.md` before you rely on them; they are the source of truth, this file is a map.
 
 ## 4. Invariants you must keep
 
@@ -70,7 +70,7 @@ TypeScript in a browser: `new FdtClient(await WebSerialTransport.open(await navi
 
 ## 5. What the clients will not do, and why
 
-The FDT also accepts commands that update firmware, write calibration, reset the device, re-zero the plates or change the plate bus. The clients implement eight commands only: START_STREAM, STOP_STREAM, SET_FILTER (the rate), GET_STATUS, GET_FW_VERSION, KEEP_ALIVE, SET_SYNC_MODE, GET_SYNC_MODE. Every other code is in `NOT_IMPLEMENTED` (`python/movetrics_fdt/commands.py`, `ts/src/commands.ts`) with its reason, and asking for it raises `UnsupportedCommandError` / `FdtRefusedError` before a byte is sent.
+The FDT also accepts commands that update firmware, write calibration, reset the device, re-zero the plates or change the plate bus. The clients implement eight commands only: START_STREAM, STOP_STREAM, SET_FILTER (the rate), GET_STATUS, GET_FW_VERSION, KEEP_ALIVE, SET_SYNC_MODE, GET_SYNC_MODE. Every other code is in `NOT_IMPLEMENTED` (`python/movetrics_fdt/commands.py`, `ts/src/commands.ts`; the C++ encoder refuses it with `UnsupportedCommandError`) with its reason, and asking for it raises `UnsupportedCommandError` / `FdtRefusedError` before a byte is sent.
 
 Do not work around this by writing raw bytes to the port. If the user needs one of those functions (zeroing the plates, a firmware update), tell them it is done in Movetrics Studio or the Movetrics app, and point to `docs/04-host-commands.md` section 1 for why. Calibration can be destroyed by a wrong command, and it cannot be restored from the host.
 
@@ -96,6 +96,7 @@ Run the SDK's own tests once to confirm the environment:
 (cd python && python3 -m unittest discover -s tests -t .)    # from the repository root; the -t . is required
 (cd ts && npm install && npm test)
 (cd matlab && octave-cli --eval "run tests/run_tests.m")      # or run tests/run_tests.m in MATLAB
+(cmake -S cpp -B cpp/build && cmake --build cpp/build && cd cpp/build && ctest --output-on-failure)
 ```
 
 For the user's program: test it against the simulator with `--drop-every 500` (gaps) and `--signal cmj` (real-looking movement), and against a recorded Studio CSV with `--replay`. A client in a new language is correct when it passes every case in `vectors/*.json`; `vectors/README.md` gives the pass rule.

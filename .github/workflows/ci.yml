@@ -1,4 +1,4 @@
-# SDK test suites: Python, TypeScript and MATLAB (GNU Octave) against the shared vectors.
+# SDK test suites: Python, TypeScript, MATLAB (GNU Octave) and C++ against the shared vectors.
 name: SDK tests
 
 on:
@@ -76,3 +76,54 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y octave
       - name: MATLAB toolbox tests in Octave
         run: cd matlab && octave --no-gui --no-window-system --eval "run('tests/run_tests.m')"
+
+  cpp-linux:
+    # The C++ client with GCC and Clang, warnings as errors. CTest runs the shared vectors, the client against a
+    # scripted FDT, the adapter, and the end-to-end test against the Python simulator (TCP and a pseudo-terminal).
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: C++ client build and tests (${{ matrix.compiler }})
+        run: |
+          cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DMOVETRICS_FDT_WERROR=ON
+          cmake --build cpp/build --parallel
+          cd cpp/build && ctest --output-on-failure
+
+  cpp-windows:
+    # The C++ client with Visual Studio 2022 (/W4 /WX): the COM port and Winsock code, and the same tests, the
+    # end-to-end test against the Python simulator over TCP included.
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: C++ client build and tests (MSVC)
+        run: |
+          cmake -S cpp -B cpp/build -G "Visual Studio 17 2022" -A x64 -DMOVETRICS_FDT_WERROR=ON
+          cmake --build cpp/build --config Release --parallel
+          cd cpp/build && ctest -C Release --output-on-failure
+
+  cpp-macos:
+    # The C++ client with Apple Clang: the macOS serial code (IOSSIOSPEED for 1,500,000 baud) and the same tests,
+    # the serial end-to-end run over a pseudo-terminal included.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: C++ client build and tests (Apple Clang)
+        run: |
+          cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release -DMOVETRICS_FDT_WERROR=ON
+          cmake --build cpp/build --parallel
+          cd cpp/build && ctest --output-on-failure

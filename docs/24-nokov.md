@@ -1,6 +1,6 @@
 # 24 Work with NOKOV XINGYING
 
-XINGYING is NOKOV's motion capture software for Windows. This chapter gives each way to use the FDT next to it, step by step, and says how each was tested. Sources: the XINGYING 4.7 manual in English and Chinese (https://xingying-docs.nokov.com/xingying/XingYing4.7-EN/, chapters Plugins & SDKs and Third-party adaptation), checked against the 4.6 manual in English (https://xingying-docs.nokov.com/xingying/XingYing4.6-EN/), which describes the same integration points and NOKOV's public GitHub (https://github.com/NOKOV-MOCAP). Each route below says how it was tested: every one runs end to end against the SDK's simulator of the FDT and uses only settings that XINGYING documents. With a XINGYING system running, they are not yet measured. Python: `movetrics_fdt.nokov`.
+XINGYING is NOKOV's motion capture software for Windows. This chapter gives each way to use the FDT next to it, step by step, and says how each was tested. Sources: the XINGYING 4.7 manual in English and Chinese (https://xingying-docs.nokov.com/xingying/XingYing4.7-EN/, chapters Plugins & SDKs and Third-party adaptation), checked against the 4.6 manual in English (https://xingying-docs.nokov.com/xingying/XingYing4.6-EN/), which describes the same integration points, NOKOV's public GitHub (https://github.com/NOKOV-MOCAP), and the header and sample program of NOKOV's SDK 4.1.0. Each route below says how it was tested: every one runs end to end against the SDK's simulator of the FDT and uses only settings that XINGYING documents. With a XINGYING system running, they are not yet measured. Python: `movetrics_fdt.nokov`.
 
 ## 24.1 Which route
 
@@ -10,8 +10,9 @@ XINGYING is NOKOV's motion capture software for Windows. This chapter gives each
 | To start and stop XINGYING recordings from your own program | Remote Control (24.3) | Messages built field by field to the manual's examples, read back by the SDK's parser |
 | The plates inside XINGYING: its 3D view, force graphs and C3D export | Analog outputs into an NI DAQ (24.4) | Matrix derived from the analog contract (chapter 23); it gives the same centre of pressure as the SDK's formula and C3D writer (computed). An on-site check confirms XINGYING's settings |
 | Samples aligned with the markers to a millisecond | A sync cable (24.5), or rod taps with `merge-c3d` (chapter 25) | The FDT's sync modes and the merge's clock alignment (simulated) |
-| XINGYING's markers, rigid bodies and force plates (any maker) in Python | NOKOV's SDK library (24.6) | Loaded and layout-checked against NOKOV's two published library builds |
-| XINGYING reading the FDT directly, without an analog card | Native support (24.7) | Everything a driver needs is public: the protocol, test vectors, simulator and three reference clients; the Python client streams from a real FDT (measured) |
+| XINGYING's markers, rigid bodies and force plates (any maker) in Python | NOKOV's SDK library (24.6) | Loaded and layout-checked against NOKOV's two published library builds; the SDK 4.1.0 layout, analog channels and notices on a stand-in library |
+| XINGYING reading the FDT directly, without an analog card | Native support (24.7) | Everything a driver needs is public: the protocol, test vectors, simulator and four reference clients, C++ among them; the Python client streams from a real FDT (measured) |
+| The F1-3D plates in XINGYING's plate file | `nokov-forceplate-ini` (24.7.1) | The file's layout reproduced byte for byte from an example file from XINGYING (measured); XINGYING reading the file: not yet measured |
 
 Take sync aligns takes, not samples: the trigger travels over the network, and its delay is in the cut. For sample-level alignment, use a sync cable (24.5) or rod taps (chapter 25), which also measure that delay.
 
@@ -135,13 +136,28 @@ if __name__ == "__main__":                          # the library runs in a chil
                 print(item.frame, [plate.force for plate in item.plates])
 ```
 
-**How it works.** Every build of the library exports a flat C interface that no header declares; the module calls it with ctypes and the data layouts of NOKOV's header (`NokovSDKTypes.h` 1.3.0.12). Before it connects it checks the layout: it writes a frame with known values, lets the library copy it and reads every field back, and it refuses a library that differs. The library runs in a child process, so a fault in it cannot take your program down. Frames arrive through a bounded queue; what does not fit is counted in `dropped`, not lost silently.
+**How it works.** Every build of the library exports a flat C interface that no header declares; the module calls it with ctypes and the data layouts of NOKOV's header, `NokovSDKTypes.h`. The header comes in two generations with the same version comment: in the library builds 2.5.51.57 and 2.5.53.12 the frame ends after `params` (152,208 bytes on x64); in SDK 4.1.0, whose header is also the current one on GitHub, it goes on with an extension block of 880,168 bytes (rigid-body angles, velocities and accelerations), 1,032,376 bytes in all. Before it connects, the module checks the layout: it writes a full-size frame with known values in every field and in the extension block, lets the library copy it and reads everything back, and it refuses a library that differs. `NokovLibrary.frame_layout` says which generation the library copies, `classic` or `extended`; the buffers are full size, so neither generation can write past them. The library runs in a child process, so a fault in it cannot take your program down. Items arrive through a bounded queue; what does not fit is counted in `dropped`, not lost silently.
 
-**Nothing is converted.** Positions are in millimetres. Force-plate forces are in XINGYING's Force Units setting (N, kgf or lbf; the stream does not say which). The force plate's point and free moment come as the library gives them: the header defines neither their units nor their frame. Each item carries its arrival time (`time.monotonic()`); the frame's own `timestamp` has no stated unit.
+**Force plates per sub-frame and notices (SDK 4.1.0).** Libraries built with SDK 4.1.0 also export `SetAnalogChCallback` and `SetNotifyMsgCallback`, and the module reads both when they are there (`NokovLibrary.analog_channels`, `NokovLibrary.notifications`). XINGYING sends every analog channel it streams, force plate channels among them, with all the sub-frames of one camera frame: up to 80 channels by 30 sub-frames. Each arrives as a `NokovAnalogFrame`, with `channels[c][s]` channel c in sub-frame s. A `NokovNotice` says that something changed in XINGYING, for example the frame rate (`notice.frame_rate`); the camera frame rate also comes with the descriptions (`descriptions.frame_rate`).
+
+```python
+from movetrics_fdt.nokov_sdk import NokovAnalogFrame, NokovClient, NokovNotice
+
+if __name__ == "__main__":
+    with NokovClient("10.1.1.198") as nokov:
+        print("frame rate", nokov.descriptions.frame_rate)
+        for item in nokov.items():
+            if isinstance(item, NokovAnalogFrame):
+                print(item.frame, len(item.channels), "channels x", item.subframes, "sub-frames")
+            elif isinstance(item, NokovNotice) and item.frame_rate:
+                print("frame rate now", item.frame_rate)
+```
+
+**Nothing is converted.** Positions are in millimetres. Force-plate forces are in XINGYING's Force Units setting (N, kgf or lbf; the stream does not say which). The force plate's point and free moment come as the library gives them: the header defines neither their units nor their frame. Each item carries its arrival time (`time.monotonic()`); the frame's own `timestamp` is in milliseconds since 1 January 1970, as NOKOV's SDK documentation states.
 
 On Windows, NOKOV's library comes from its download page; with that build the module is not yet measured.
 
-Status: in CI against NOKOV's GitHub builds 2.5.51.57 and 2.5.53.12 (x64), without a XINGYING server: loading, version, the layout check, a connection attempt that fails within the library's 5 s with its reason, and a clean shutdown. The conversions are tested on frames built in memory. Not yet run against XINGYING.
+Status: in CI against NOKOV's GitHub builds 2.5.51.57 and 2.5.53.12 (x64), without a XINGYING server: loading, version, the layout check (both copy the `classic` frame), a connection attempt that fails within the library's 5 s with its reason, and a clean shutdown. The SDK 4.1.0 parts (the extended frame, analog channels, notices and the frame rate) run end to end against a stand-in library compiled in the tests with the header's sizes and offsets; with a library built with SDK 4.1.0: not yet measured. The conversions are tested on frames built in memory. Not yet run against XINGYING.
 
 ## 24.7 Native support in XINGYING
 
@@ -155,9 +171,47 @@ A driver inside XINGYING would read the FDT over USB like the serial force plate
 | Forces | One 24-byte frame per plate and sample: plate address, uint32 stamp in 0.1 ms ticks, Fx Fy Fz in N and Mx My Mz in N·m as int16 | chapter 05 |
 | Axes and origin | Plate 350 mm by 600 mm; moments about a point 30 mm below the top surface | chapter 19 |
 | Camera sync | On FDTs with a sync jack: start on a rising SYNC IN edge, and every edge as an event frame in the stream (SET_SYNC_MODE 0x28) | chapters 04 and 22 |
-| Testing without hardware | Byte test vectors for a parser; the simulator as a virtual serial port (`movetrics-fdt simulate --pty`) or TCP | chapters 15 and 20 |
+| Plate geometry | Each plate's size, place and turn in XINGYING's plate file, `forceplate.ini` | 24.7.1 |
+| Testing without hardware | Byte test vectors for a parser; the simulator with two plates, or four with `--plates 4`, on a COM port (`--serial`, with a virtual pair such as com0com on Windows), a pseudo-terminal (`--pty`) or TCP | chapters 15 and 20 |
 
-The reference clients in Python, TypeScript and MATLAB are complete implementations under Apache-2.0.
+The reference clients in Python, TypeScript, MATLAB and C++ are complete implementations under Apache-2.0. The C++ client (24.7.2) is the closest starting point for a driver.
+
+### 24.7.1 The plates in XINGYING's plate file
+
+XINGYING keeps the geometry of its force plates in a plain text file, `forceplate.ini`: for each plate the type, the size, a serial, an origin offset, the centre of the top surface in the lab and a 3x3 rotation, then a rigid-body binding. It holds no calibration matrix, because a digital plate sends calibrated values. The SDK writes the file for F1-3D plates:
+
+```sh
+movetrics-fdt nokov-forceplate-ini --plate 0,300 --plate 400,300,180 --out forceplate.ini
+```
+
+Give one `--plate X,Y[,TURN]` per FDT plate, in plate order: the centre of the top surface in the lab in mm, and the turn of the plate's +x from the lab's +x in degrees, counterclockwise seen from above (default 0). `--height` sets the z of the top surfaces, `--type` the type name (default `Movetrics F1-3D`), `--serial` a serial per plate (default `FDT plate N`), and `--keep FILE` keeps the plates already in a file, first and unchanged. In Python: `f1_3d_plate()`, `forceplate_ini()` and `read_forceplate_ini()` in `movetrics_fdt.nokov`.
+
+| Line | What the SDK writes |
+|---|---|
+| Size | `1`, then 350 (the plate's x) and 600 (its y), in mm |
+| Origin | `0 0 0`: the moments a driver hands over are about the centre of the top surface |
+| Centre | The centre of the top surface in the lab, in mm |
+| Rotation | `c s 0 / s -c 0 / 0 0 -1` for a turn a (c = cos a, s = sin a): the plate's axes in the lab, z down as in C3D type 2. The matrix is symmetric, so it reads the same whichever way it is applied |
+| BindRigid | Offset `0 0 0` and the identity: no rigid body bound to the plate |
+
+The FDT's moments refer to a point 30 mm below the top surface (chapter 19), so a driver moves them up before it hands them over: `Mx - 0.03 Fy` and `My + 0.03 Fx` on the wire values, in N·m and N, as the SDK's C3D writer does. The file is ASCII with Windows line ends, and every number has three decimals followed by two tabs.
+
+Tested: an example file from XINGYING, read and written back, is identical byte for byte (measured). XINGYING reading a file written by the SDK: not yet measured.
+
+### 24.7.2 A C++ starting point
+
+The C++ library in `cpp/` (C++17, no dependencies, CMake) opens the FDT on a Windows COM port, a Linux or macOS serial port, or TCP for the simulator, sets the rate, starts and stops the stream, and returns each plate's samples, sync events and gaps in SI units. `examples/sample_client.cpp` is a complete console program, and `cpp/README.md` shows how to build it with Visual Studio, MinGW-w64, GCC or Clang.
+
+`examples/mocap_adapter.hpp` holds the arithmetic between the FDT's stream and the force plate forms a motion capture program reads:
+
+| Function | Gives |
+|---|---|
+| `amti_channels()` | The six channels of an AMTI-type plate: the force the subject applies to the plate, z down, moments about the centre of the top surface, in N and N·m |
+| `c3d_type2_channels()` | The same as C3D FORCE_PLATFORM TYPE 2 channels: the ground reaction, in N and N·mm, as `merge-c3d` writes them |
+| `lab_wrench()` | Force, centre of pressure and free moment in the lab, for a plate placed as in the plate file |
+| `AnalogBlocks` | Samples packed per camera frame, channel by channel, as analog sub-frames (1,000 frames per second and a 100 Hz camera give 10 sub-frames) |
+
+The adapter is tested by the firmware. It is a starting point for a driver: inside XINGYING it has not been run.
 
 ## 24.8 Ask for more
 

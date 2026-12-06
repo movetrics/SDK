@@ -3,7 +3,7 @@ title: Names, units and axes
 description: One set of names, units and axes in every Movetrics client, file and API.
 ---
 
-Every Movetrics client (Python, MATLAB, TypeScript, Android), every file the SDK writes and the Cloud API use the same names. Learn them once. The full contract is [Vocabulary and units](../../reference/19-vocabulary-and-units/) and the machine-readable `contracts/vocabulary.v1.json`.
+Every Movetrics client (Python, MATLAB, TypeScript, C++, Android), every file the SDK writes and the Cloud API use the same names. Learn them once. The full contract is [Vocabulary and units](../../reference/19-vocabulary-and-units/) and the machine-readable `contracts/vocabulary.v1.json`.
 
 | Name | Unit | Meaning |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Contributing
 
-This repository holds the host SDK for the Movetrics Force Data Terminal (FDT): the host protocol, the Python, TypeScript and MATLAB clients, the simulator, the byte test vectors and the documentation. Device firmware, bootloader and signing code are not in this repository.
+This repository holds the host SDK for the Movetrics Force Data Terminal (FDT): the host protocol, the Python, TypeScript, MATLAB and C++ clients, the simulator, the byte test vectors and the documentation. Device firmware, bootloader and signing code are not in this repository.
 
 ## Before you open a pull request
 
@@ -11,15 +11,16 @@ This repository holds the host SDK for the Movetrics Force Data Terminal (FDT): 
 
 ## Tests that must pass
 
-Run all three suites from the repository root. Continuous integration runs them on every push to `main` and every pull request (`.github/workflows/ci.yml`).
+Run all four suites from the repository root. Continuous integration runs them on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
 ```sh
 (cd python && python3 -m unittest discover -s tests -t . -v)
 (cd ts && npm ci && npm test && npm run typecheck && npm run build)
 (cd matlab && octave --no-gui --no-window-system --eval "run('tests/run_tests.m')")
+(cmake -S cpp -B cpp/build -DMOVETRICS_FDT_WERROR=ON && cmake --build cpp/build && cd cpp/build && ctest --output-on-failure)
 ```
 
-The Python client needs Python 3.10 or later. The TypeScript client needs Node 22.18 or later. The MATLAB tests run in GNU Octave; the toolbox is plain MATLAB code, and a run of the tests in MATLAB is welcome.
+The Python client needs Python 3.10 or later. The TypeScript client needs Node 22.18 or later. The MATLAB tests run in GNU Octave; the toolbox is plain MATLAB code, and a run of the tests in MATLAB is welcome. The C++ client needs CMake 3.16 or later and a C++17 compiler; its end-to-end test runs the Python simulator and is left out when CMake finds no Python 3.10.
 
 ## Byte vectors
 

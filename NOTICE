@@ -4,8 +4,8 @@ Copyright 2026 Movetrics
 This product includes software developed by Movetrics.
 
 python/movetrics_fdt/nokov_sdk.py declares again the data layouts of NOKOV's
-NokovSDKTypes.h (version 1.3.0.12), published by NOKOV in
-https://github.com/NOKOV-MOCAP/mocap_nokov under this licence:
+NokovSDKTypes.h, published by NOKOV in https://github.com/NOKOV-MOCAP/mocap_nokov
+under this licence:
 
   BSD 3-Clause License
 
