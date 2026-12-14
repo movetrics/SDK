@@ -2,6 +2,13 @@
 
 All notable changes to the Movetrics SDK. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## Unreleased (2026-12-14): the sync cable starts from the system that gives the trigger
+
+Documentation only; no change to the protocol or the clients.
+
+- **Record with EMG and cameras**, section "With a cable": it now starts from the system that starts the session (its trigger or sync output into SYNC IN, event frames on, optionally START_ON_RISE), gives the pulse length SYNC IN needs at the default 0.5 ms debounce and how to lower it, and keeps the FDT's pulse train for systems with a trigger input only, with SYNC OUT's 3.3 V level. The LSL list no longer names Delsys, which has no LSL app of its own; it points such systems to the sync jack and the analog outputs.
+- Tested: the code on the page against the simulator (sync profile, a SYNC IN pulse every 0.5 s): every pulse arrived as `sync_in_rise` with the default and with a 0.1 ms debounce, and the pulse train reported its SYNC OUT edges (simulated).
+
 ## Unreleased 0.4.1 (2026-12-05): a C++ client, and XINGYING's SDK 4.1.0
 
 - **C++ client** ([`cpp/`](cpp/)): a C++17 library with no dependencies, built with CMake on Windows (Visual Studio 2022, MinGW-w64), Linux (GCC, Clang) and macOS (Apple Clang). It opens the FDT on a COM port or a serial device at 1,500,000 baud, or the simulator over TCP, sets the rate, starts and stops the stream, and returns each plate's samples in SI units, sync events and gaps, like the other clients. It sends the same eight commands and refuses every other code before a byte is written. `examples/sample_client.cpp` is a complete console program; `examples/mocap_adapter.hpp` shows the conversions a motion capture driver needs (AMTI-type channels, C3D type-2 channels, lab-frame force, centre of pressure and free moment, analog sub-frames per camera frame). Site page "C++ in 5 minutes".
