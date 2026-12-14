@@ -7,7 +7,7 @@ Two ways to put force data on one time base with EMG, EEG, eye tracking or video
 
 ## Without a cable: Lab Streaming Layer
 
-LabRecorder records every LSL stream on the network into one XDF file: the FDT next to Noraxon (through its LSL bridge), Delsys, PLUX OpenSignals, EEG amplifiers and many more.
+LabRecorder records every LSL stream on the network into one XDF file: the FDT next to Noraxon (through its LSL bridge), PLUX OpenSignals, EEG amplifiers and many more. Systems without an LSL app of their own, Delsys Trigno for example, line up with the FDT through the sync jack or the analog outputs instead (below).
 
 ```sh
 pip install "movetrics-fdt[lsl,serial] @ git+https://github.com/movetrics/sdk#subdirectory=python"
@@ -30,9 +30,24 @@ With NOKOV's XINGYING motion capture, `movetrics-fdt nokov-record` writes an FDT
 
 ## With a cable: sync pulses
 
-For sample-level alignment the FDT can send a pulse train on SYNC OUT to your EMG system's trigger input, or start when a pulse arrives on SYNC IN. Every edge is reported with its exact FDT time, and `movetrics_fdt.sync.align()` gives offset, drift and residual from the two lists of edge times. Because edges and forces share the FDT's clock, the delay between the FDT and your computer drops out. Record with the FDT's low-pass off when milliseconds matter (`set_rate(rate, 0)`): a filter's delay stays in the forces.
+One system starts the session and gives the trigger, and every other device records it. Usually that is your EMG or camera system: wire its trigger or sync output to the FDT's SYNC IN, and switch on event frames before you start the stream:
 
-This uses the FDT's sync modes, on FDTs with the sync jack. Your program asks the FDT whether it has them (`get_sync_mode()` returns `None` when it does not), so it never has to guess from a version number. The clients and the simulator implement every mode, and `align()` reports its residual and every missed edge, so each recording shows how well it lined up. Edge timing on a real FDT: not yet measured. When a study's timing depends on it, record one test session first and read the residual.
+```python
+from movetrics_fdt import SyncMode
+
+await fdt.set_sync_mode(SyncMode.EVENT_FRAMES)       # every SYNC IN edge arrives as an Event
+# or let the stream also wait for the first edge:
+# await fdt.set_sync_mode(SyncMode.EVENT_FRAMES | SyncMode.START_ON_RISE)
+await fdt.start_stream()
+```
+
+Every edge arrives with its exact FDT time, finer than one sample. Because edges and forces share the FDT's clock, the delay between the FDT and your computer drops out. `movetrics_fdt.sync.edge_times(items, "sync_in_rise")` lists the edges from what `fdt.samples()` returned, and `align()` gives offset, drift and residual against your system's own record of the same trigger. Record with the FDT's low-pass off when milliseconds matter (`set_rate(rate, 0)`): a filter's delay stays in the forces.
+
+**Pulse length.** SYNC IN counts an edge only when it comes at least 0.5 ms after the last one it counted, so a pulse shorter than 1 ms can be lost. If your trigger box offers a short and a long pulse, choose the long one. For short pulses, lower the debounce: `set_sync_mode(mode, debounce_ticks=1)` (0.1 ms) counts pulses from 0.2 ms.
+
+**When the FDT gives the trigger.** If your system has a trigger input but no output, the FDT can lead: `SyncMode.PULSE_TRAIN | SyncMode.EVENT_FRAMES` sends a pulse on SYNC OUT every second while it streams (period and width adjustable), each one reported with its FDT time. SYNC OUT drives 3.3 V, a valid high level for TTL inputs; an input specified for 5 V only needs a level shifter in the cable.
+
+This uses the FDT's sync modes. Your program asks the FDT whether it has them (`get_sync_mode()` returns `None` when it does not), so it never has to guess from a version number. The clients and the simulator implement every mode, and `align()` reports its residual and every missed edge, so each recording shows how well it lined up. Edge timing on a real FDT: not yet measured. When a study's timing depends on it, record one test session first and read the residual.
 
 ## Through the analog outputs
 
