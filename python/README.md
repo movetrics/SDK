@@ -56,7 +56,7 @@ The simulator speaks the FDT's real protocol. `--signal stand|cmj|empty`, `--bod
 |---|---|
 | Stream live | `FdtClient` with `SerialTransport(port)`, `BleTransport(address)` or `TcpTransport(host, port)`; `samples()` yields `Sample`, `Event` and `Gap` |
 | Find the FDTs in Bluetooth range | `await discover_bridges()`: (address, signal strength) for each, strongest first. Every FDT advertises the name `Movetrics-BLE`, so `BleTransport("Movetrics-BLE")` only connects when exactly one is in range |
-| Read Studio exports | `read_studio_csv(path)`, `read_studio_c3d(path)`, `read_studio_details(path)` |
+| Read Studio exports | `read_studio_csv(path)` (plates on any FDT port, with its `-details.csv` and `-configuration.csv`), `read_studio_c3d(path)`, `read_studio_details(path)`, `read_studio_configuration(path)` |
 | Write files for other tools | `Recording.from_samples(items, rate_hz)` or `Recording.from_studio(...)`, then `write_csv`, `write_c3d`, `write_mot` (in `movetrics_fdt.writers`) |
 | Record next to EMG, EEG or cameras | `movetrics_fdt.lsl.LslBridge(rate_hz, plates)`: `bridge.push(item)` for each item of `samples()`; `device="B"` for a second FDT on the network |
 | Publish a web page's FDT stream on LSL | `movetrics-fdt lsl-relay` (`movetrics_fdt.relay`); the page sends with `LslRelay` from the TypeScript client |

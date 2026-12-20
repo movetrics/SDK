@@ -6,7 +6,7 @@
 # the C++ standard library and the system's serial and socket APIs. The end-to-end test also needs Python 3.10+.
 
 cmake_minimum_required(VERSION 3.16)
-project(movetrics_fdt VERSION 0.4.1 LANGUAGES CXX)
+project(movetrics_fdt VERSION 0.4.2 LANGUAGES CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(MOVETRICS_FDT_TOP_LEVEL ON)

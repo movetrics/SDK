@@ -34,7 +34,9 @@ The `comb_` columns are the two plates as one: plate 1's centre at x = -0.175 m 
 
 ## Four plates on one FDT
 
-Some FDTs read four plates; samples carry `plate` 3 and 4 like 1 and 2, and a CSV gets `p3_` and `p4_` columns. The `comb_` columns stay Studio's pair of plates 1 and 2, so a file with plates 3 or 4 has none, and `combine()` refuses a plate it cannot place. Where plates 3 and 4 stand is up to your lab: give them corners in `recording.layout` before writing C3D. With four plates, stream at up to 1,000 samples per second per plate; at 2,000 the USB link drops about a fifth of the frames (measured). The SDK reads a four-plate FDT's status from version 0.3.1. Details: [the stream reference, section 14](../../reference/05-measurement-stream/).
+Some FDTs read four plates; samples carry `plate` 3 and 4 like 1 and 2, and a CSV the SDK writes gets `p3_` and `p4_` columns. In those files the `comb_` columns are the pair of plates 1 and 2, so a file the SDK writes with plates 3 or 4 has none, and `combine()` refuses a plate it cannot place. Where plates 3 and 4 stand is up to your lab: give them corners in `recording.layout` before writing C3D. With four plates, stream at up to 1,000 samples per second per plate; at 2,000 the USB link drops about a fifth of the frames (measured). The SDK reads a four-plate FDT's status from version 0.3.1. Details: [the stream reference, section 14](../../reference/05-measurement-stream/).
+
+Studio's own exports name each plate by the FDT port it is on, so an F1-3D S pair on ports 3 and 4 arrives as `p3_` and `p4_` with `comb_` columns of its own, and the exam's `-configuration.csv` says where each plate stands. `read_studio_csv` reads any port and that file: `rec.plate_centres_m()` gives the centres (∓0.155 m for an S pair 31 cm apart, measured against Studio's combined columns within 0.4 mm), and `Recording.from_studio` fills `recording.layout` for plates side by side. Details: [the export formats reference, section 5.1](../../reference/18-export-formats/).
 
 ## In files
 

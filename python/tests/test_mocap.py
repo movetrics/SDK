@@ -477,3 +477,29 @@ class VendorFileTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(ezc3d is None, "ezc3d and numpy not installed (pip install 'movetrics-fdt[c3d]')")
+class StudioC3dPortTests(unittest.TestCase):
+    """Studio names C3D analog channels like its CSV columns, by FDT port: an S pair on ports 3 and 4 is p3_/p4_."""
+
+    def test_studio_c3d_with_plates_on_ports_3_and_4_is_read_as_plates_3_and_4(self) -> None:
+        names = ["ForceX", "ForceY", "ForceZ", "MomentX", "MomentY", "MomentZ"]
+        labels = [f"p{port}_{name}" for port in (3, 4) for name in names]
+        c3d = ezc3d.c3d()
+        c3d["parameters"]["POINT"]["RATE"]["value"] = [100.0]
+        c3d["parameters"]["ANALOG"]["RATE"]["value"] = [1000.0]
+        c3d["parameters"]["ANALOG"]["LABELS"]["value"] = labels
+        c3d["parameters"]["ANALOG"]["UNITS"]["value"] = ["N"] * 3 + ["Nm"] * 3 + ["N"] * 3 + ["Nm"] * 3
+        data = np.zeros((1, len(labels), 100))
+        data[0, 2, :] = 400.0
+        data[0, 8, :] = 300.0
+        c3d["data"]["analogs"] = data
+        c3d["data"]["points"] = np.zeros((4, 0, 10))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "studio.c3d"
+            c3d.write(str(path))
+            take = mocap._read_c3d_fdt(path)
+        self.assertEqual(sorted(take.recording.plates), [3, 4])
+        self.assertEqual(take.recording.plates[4]["fz"][0], 300.0)
+        self.assertEqual(take.source, "studio-c3d")

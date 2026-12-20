@@ -50,6 +50,34 @@ STUDIO_CORNERS_MM: Final = {
 ORIGIN_MM: Final = (0.0, 0.0, 0.0)
 
 
+def studio_layout_mm(recording: Any) -> dict[int, tuple[tuple[float, float, float], ...]]:
+    """Corners (mm, Studio's corner order, lab frame with its origin at the lowest x and y corner) of each plate of
+    a files.StudioRecording, from its -configuration.csv. Only for plates side by side along x (all centres at the
+    same y): that is the layout measured against Studio's own files (F1-3D pair, F1-3D S pair). {} otherwise, so
+    the writers ask for recording.layout instead of guessing."""
+    from .files import studio_plate_size_m
+
+    configuration = getattr(recording, "configuration", {}) or {}
+    centres = recording.plate_centres_m() if configuration else {}
+    if not centres or len({round(y, 4) for _, y in centres.values()}) != 1:
+        return {}
+    boxes = {}
+    for plate, (cx, cy) in centres.items():
+        row = configuration[plate]
+        size = studio_plate_size_m(str(row["model"]), str(row["orientation"]))
+        if size is None:
+            return {}
+        hx, hy = size[0] * 500.0, size[1] * 500.0
+        boxes[int(plate[1:])] = (cx * 1000.0, cy * 1000.0, hx, hy)
+    x0 = min(cx - hx for cx, _, hx, _ in boxes.values())
+    y0 = min(cy - hy for _, cy, _, hy in boxes.values())
+    out = {}
+    for number, (cx, cy, hx, hy) in sorted(boxes.items()):
+        cx, cy = round(cx - x0, 3), round(cy - y0, 3)
+        out[number] = ((cx + hx, cy + hy, 0.0), (cx - hx, cy + hy, 0.0), (cx - hx, cy - hy, 0.0), (cx + hx, cy - hy, 0.0))
+    return out
+
+
 class GapError(ValueError):
     """The recording has gaps and the format needs a uniform clock. Pass gaps="split" (or resample=True for .mot)."""
 
@@ -95,10 +123,12 @@ class Recording:
 
     @classmethod
     def from_studio(cls, recording: Any) -> Recording:
-        """From files.read_studio_csv(): Studio's signs are the plate frame already."""
+        """From files.read_studio_csv(): Studio's signs are the plate frame already. Plates keep their FDT port
+        number (a pair on ports 3 and 4 becomes plates 3 and 4). layout comes from the exam's -configuration.csv
+        when it places plates side by side (studio_layout_mm); otherwise Studio's F1-3D pair on ports 1 and 2."""
         names = dict(zip(("ForceX", "ForceY", "ForceZ", "MomentX", "MomentY", "MomentZ"), CHANNELS))
         plates = {
-            int(prefix[1]): {short: [math.nan if v is None else v for v in recording.columns[f"{prefix}_{long}"]]
+            int(prefix[1:]): {short: [math.nan if v is None else v for v in recording.columns[f"{prefix}_{long}"]]
                              for long, short in names.items()}
             for prefix in recording.plates
         }
@@ -106,7 +136,8 @@ class Recording:
                     missing=round(g.length_s * recording.sample_rate_hz) - 1)
                 for g in recording.gaps for plate in plates]
         meta = {"source": "studio_csv", "rate_hz": recording.sample_rate_hz, "file": recording.path.name}
-        return cls(recording.sample_rate_hz, list(recording.time_s), plates, [], gaps, meta)
+        layout = studio_layout_mm(recording) or dict(STUDIO_CORNERS_MM)
+        return cls(recording.sample_rate_hz, list(recording.time_s), plates, [], gaps, meta, layout)
 
     def cop(self, plate: int, min_fz_n: float = COP_MIN_FZ_N) -> tuple[list[float], list[float]]:
         p = self.plates[plate]
@@ -307,6 +338,9 @@ def write_mot(recording: Recording, path: str | Path, *, resample: bool = False,
                            "by linear interpolation (marked in a 'filled' column) or split it first.")
         rec, filled = _resample(rec)
     plates = sorted(rec.plates)
+    missing = [plate for plate in plates if plate not in rec.layout]
+    if missing:
+        raise ValueError(f"no layout (corners) for plate(s) {missing}; set recording.layout")
     header = ["time"]
     for plate in plates:
         header += [f"{plate}_ground_force_v{a}" for a in "xyz"] + [f"{plate}_ground_force_p{a}" for a in "xyz"]

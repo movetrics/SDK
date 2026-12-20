@@ -2,6 +2,14 @@
 
 All notable changes to the Movetrics SDK. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## Unreleased 0.4.2 (2026-12-20): Studio exports with plates on any FDT port
+
+- **Studio exports name plates by FDT port.** Studio's current exports write each plate's columns under the port it is on, so an F1-3D S pair on ports 3 and 4 arrives as `p3_` and `p4_` with its own `comb_` columns. `read_studio_csv` (Python) and `movetrics.readStudioCsv` (MATLAB) now read any port; before, such a file was refused as having unexpected columns. `Recording.from_studio` keeps the port numbers, and `merge-c3d` recognises a Studio C3D with plates on any port.
+- **The exam's plate layout.** `read_studio_csv` also reads the exam's `-configuration.csv` (`read_studio_configuration()` on its own), and `StudioRecording.plate_centres_m()` gives each plate's centre in the frame of the `comb_` columns: -0.155 / +0.155 m for an S pair 31 cm apart and -0.175 / +0.175 m for an F1-3D pair, each within 0.4 mm of a fit of Studio's own combined columns on a real export (measured). For plates side by side, `Recording.from_studio` turns the layout into C3D corners; with mixed models or orientations it states none rather than guess, and the writers ask for `recording.layout`.
+- `StudioRecording.recorded_length_s` reads the recorded length under its current name (`Recorded data length (seconds)`) or its earlier one (`Recording duration (seconds)`).
+- [Export formats](docs/18-export-formats.md): plate names are ports, the F1-3D S size, the current `-details.csv` fields (sample rate, timestamp unit, CoP threshold, session and recorded length), new sections on `-configuration.csv` and `-motion.csv`.
+- Tested: Python and MATLAB tests with exams in Studio's current layout (an S pair on ports 3 and 4, an F1-3D pair on ports 1 and 2, mixed orientations), and the existing tests on the real 14 Oct 2026 export. The centre values above were measured on real exports; the new reader code ran on files written in their layout.
+
 ## Unreleased (2026-12-14): the sync cable starts from the system that gives the trigger
 
 Documentation only; no change to the protocol or the clients.
