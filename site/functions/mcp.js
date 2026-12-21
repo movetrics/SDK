@@ -21,6 +21,7 @@ const TTL_MS = 10 * 60 * 1000; // the site is rebuilt at most a few times a day
 const RETRY_MS = 60 * 1000; // after a failed or partial load
 const MAX_RESULTS = 8;
 const MAX_PER_PAGE = 3; // so that one long chapter cannot fill the whole answer
+const VOCABULARY = 'reference/19-vocabulary-and-units';
 
 // Repository files the docs refer to. [path, title, what it is for]
 const FILES = [
@@ -265,8 +266,9 @@ async function build(request, env) {
       group: info.group || (id.startsWith('reference/') ? 'Protocol reference' : id.startsWith('concepts/') ? 'Concepts' : 'Guides'),
       url: id === 'index' ? `${SITE}/` : `${SITE}/${id}/`,
       text,
-      // Most questions are "how do I": between equals, a guide comes before the protocol reference.
-      weight: id.startsWith('start/') ? 1.15 : 1,
+      // Most questions are "how do I" or "what does it mean": between equals, a guide, a concept page or the chapter
+      // that is the contract for names and units comes before the rest of the reference.
+      weight: /^(start|concepts)\//.test(id) || id === VOCABULARY ? 1.15 : 1,
     });
   }
   if (!docs.length) throw new Error('/llms-full.txt: no pages found');
@@ -296,7 +298,9 @@ async function build(request, env) {
     starts.forEach((s, i) => {
       // For search a section ends at the next heading; fetch gives it with its subsections (s.end).
       const body = doc.text.slice(s.start, starts[i + 1]?.start ?? doc.text.length);
-      sections.push({ doc, anchor: s.anchor, heading: s.heading, body, low: body.toLowerCase(), head: s.heading.toLowerCase(), title: doc.title.toLowerCase() });
+      // The page's own first section also answers for what the page says it is about.
+      const head = (s.anchor ? s.heading : doc.description).toLowerCase();
+      sections.push({ doc, anchor: s.anchor, heading: s.heading, body, low: body.toLowerCase(), head, title: doc.title.toLowerCase() });
     });
   }
   const avg = sections.reduce((sum, s) => sum + s.low.length, 0) / sections.length;
@@ -340,7 +344,7 @@ export function split(text) {
 // ---- Search ----------------------------------------------------------------------------------------------------
 
 const STOP = new Set(
-  'the a an and or of to in on for from is are be with my i me how what why when where which do does can it this that not at by as your you we'.split(' '),
+  'the a an and or of to in on for from is are be with my i me how what why when where which do does can it this that not at by as your you we convention conventions'.split(' '),
 );
 
 export function terms(query) {
@@ -353,14 +357,22 @@ export function terms(query) {
 
 const isWord = (c) => c !== undefined && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
 
-// Occurrences of a word that start at a word boundary; words of up to three letters ("fz", "lsl") must end there too.
+// The same thing under another name: the docs write British English, and both the short and the long form.
+const ALIAS = { cop: 'centre of pressure', center: 'centre', axis: 'axes', axes: 'axis', ble: 'bluetooth', bluetooth: 'ble', mocap: 'motion capture', lsl: 'lab streaming layer' };
+
+// Occurrences of a word that start at a word boundary. Short words ("fz", "sign") must end there too, or with a
+// plural s, so that "sign" does not count "signal".
 function count(hay, word) {
   let n = 0;
   for (let at = hay.indexOf(word); at >= 0 && n < 50; at = hay.indexOf(word, at + word.length)) {
-    if (!isWord(hay[at - 1]) && (word.length > 3 || !isWord(hay[at + word.length]))) n++;
+    if (isWord(hay[at - 1])) continue;
+    const next = hay[at + word.length];
+    if (word.length > 4 || !isWord(next) || (next === 's' && word.length > 2 && !isWord(hay[at + word.length + 1]))) n++;
   }
   return n;
 }
+
+const countAll = (hay, word) => count(hay, word) + (ALIAS[word] ? count(hay, ALIAS[word]) : 0);
 
 // "rates" should find "rate": drop a plural s from longer words.
 const stem = (w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
@@ -369,7 +381,7 @@ function search(index, query) {
   const q = terms(query).map(([w, weight]) => [stem(w), weight]);
   if (!q.length) return { results: [] };
   const N = index.sections.length;
-  const tf = q.map(([w]) => index.sections.map((s) => count(s.low, w)));
+  const tf = q.map(([w]) => index.sections.map((s) => countAll(s.low, w)));
   const idf = tf.map((column) => {
     const df = column.filter(Boolean).length;
     return Math.log(1 + (N - df + 0.5) / (df + 0.5));
@@ -381,8 +393,8 @@ function search(index, query) {
     let covered = 0;
     q.forEach(([w, weight], j) => {
       const n = tf[j][i];
-      const inHead = count(s.head, w) > 0;
-      const inTitle = count(s.title, w) > 0;
+      const inHead = countAll(s.head, w) > 0;
+      const inTitle = countAll(s.title, w) > 0;
       if (n) score += weight * idf[j] * ((n * 2.2) / (n + 1.2 * (0.25 + (0.75 * s.low.length) / index.avg)));
       if (inHead) score += weight * 2 * idf[j];
       if (inTitle) score += weight * (s.anchor ? 0.8 : 2) * idf[j];

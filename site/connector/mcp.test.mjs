@@ -68,6 +68,10 @@ test('search finds the page that answers', async () => {
   await has('commands that destroy calibration', 'AGENTS.md');
   await has('Bluetooth connect', 'python/README.md');
   await has('OpenSim mot file', 'start/opensim');
+  // Several sections answer this; the contract for names, units and signs has to be among them.
+  assert.ok((await ids('CoP sign convention')).some((id) => id.startsWith('reference/19-vocabulary-and-units')));
+  await has('center of pressure', 'reference/19-vocabulary-and-units');
+  await has('which axis is forward', 'concepts/units-and-axes');
   assert.deepEqual(await ids('the and of'), []);
   assert.deepEqual(await ids('zzzqqqxxx'), []);
 });
