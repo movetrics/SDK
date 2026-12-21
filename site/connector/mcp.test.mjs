@@ -43,6 +43,7 @@ test('handshake, tools and protocol edges', async () => {
   assert.equal((await rpc('tools/call', { name: 'delete_everything' })).error.code, -32602);
   assert.equal((await post(Array(21).fill({ jsonrpc: '2.0', id: 1, method: 'ping' }))).status, 400);
   assert.equal((await onRequest({ request: new Request('https://example.test/mcp') })).status, 405);
+  assert.equal((await post({ jsonrpc: '2.0', id: 1, method: 'ping', params: { x: 'x'.repeat(70_000) } })).status, 413);
   assert.equal((await worker.fetch(new Request('https://example.test/other'))).status, 404);
 });
 

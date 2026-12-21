@@ -20,6 +20,8 @@ const RATE_LIMIT = 120; // requests per minute per IP and isolate; the content i
 const TTL_MS = 10 * 60 * 1000; // the site is rebuilt at most a few times a day
 const RETRY_MS = 60 * 1000; // after a failed or partial load
 const MAX_RESULTS = 8;
+const MAX_BODY = 64 * 1024; // a search or fetch call is a few hundred bytes
+const MAX_TERMS = 16; // bounds the work of one search
 const MAX_PER_PAGE = 3; // so that one long chapter cannot fill the whole answer
 const VOCABULARY = 'reference/19-vocabulary-and-units';
 
@@ -111,7 +113,9 @@ export async function onRequest({ request, env }) {
 
   let body;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (raw.length > MAX_BODY) return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } }, 413);
+    body = JSON.parse(raw);
   } catch {
     return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400);
   }
@@ -378,7 +382,7 @@ const countAll = (hay, word) => count(hay, word) + (ALIAS[word] ? count(hay, ALI
 const stem = (w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
 
 function search(index, query) {
-  const q = terms(query).map(([w, weight]) => [stem(w), weight]);
+  const q = terms(query).slice(0, MAX_TERMS).map(([w, weight]) => [stem(w), weight]);
   if (!q.length) return { results: [] };
   const N = index.sections.length;
   const tf = q.map(([w]) => index.sections.map((s) => countAll(s.low, w)));
