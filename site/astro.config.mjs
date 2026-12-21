@@ -20,6 +20,7 @@ export default defineConfig({
       ],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/movetrics/sdk' }],
       customCss: ['./src/styles/movetrics.css'],
+      components: { PageTitle: './src/components/PageTitle.astro' },
       sidebar: [
         { label: 'Start here', items: [
           { label: 'Which path is mine?', slug: 'index' },
@@ -42,7 +43,31 @@ export default defineConfig({
           { label: 'Why you can trust it', slug: 'concepts/tested' },
         ] },
         { label: 'Cloud API', link: '/api/', attrs: { target: '_self' } },
-        { label: 'Reference', collapsed: true, items: [{ autogenerate: { directory: 'reference' } }] },
+        { label: 'Reference', collapsed: true, items: [
+          { slug: 'reference/00-overview' },
+          { label: 'Protocol', items: [
+            { slug: 'reference/02-transports' },
+            { slug: 'reference/03-host-link-framing' },
+            { slug: 'reference/04-host-commands' },
+            { slug: 'reference/05-measurement-stream' },
+            { slug: 'reference/06-status-health-versions' },
+          ] },
+          { label: 'Data and files', items: [
+            { slug: 'reference/19-vocabulary-and-units' },
+            { slug: 'reference/18-export-formats' },
+            { slug: 'reference/21-writing-files' },
+          ] },
+          { label: 'Sync and other instruments', items: [
+            { slug: 'reference/22-lsl-and-sync' },
+            { slug: 'reference/23-analog-outputs' },
+            { slug: 'reference/24-nokov' },
+            { slug: 'reference/25-motion-capture' },
+          ] },
+          { label: 'Testing', items: [
+            { slug: 'reference/20-simulator' },
+            { slug: 'reference/15-conformance-and-testing' },
+          ] },
+        ] },
       ],
     }),
   ],

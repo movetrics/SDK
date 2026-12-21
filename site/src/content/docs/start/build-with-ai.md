@@ -1,13 +1,21 @@
 ---
 title: Build with an AI assistant
-description: One prompt to paste into Claude Code, Cursor, ChatGPT or Copilot, and what the assistant will do with it.
+description: One prompt to paste into Claude Code, Cursor, ChatGPT or Copilot so that it builds a force plate application with the SDK, tests it on a simulated FDT, and tells you the one change for real hardware.
 ---
 
-The SDK is written so that an AI coding assistant can build a complete application from it: the repository has an [AGENTS.md](https://github.com/movetrics/sdk/blob/main/AGENTS.md) that gives the assistant the whole picture (the plates, the FDT, Studio, the Cloud), which part of the SDK fits which goal, and the rules that keep the data right and the device safe. A simulated FDT lets it test its work on your computer before any hardware is involved.
+Describe what you want in plain words, paste one prompt into an AI coding assistant, and get a working program that reads Movetrics force plates. The assistant tests it on a simulated FDT (Force Data Terminal, the box the plates plug into) before any hardware is involved.
 
-## The prompt
+**You need:**
 
-Copy this into your assistant and replace the bracketed line with your goal in plain words.
+- An AI coding assistant, such as Claude Code, Cursor, ChatGPT or Copilot, that can read the SDK and run code on your computer.
+- A goal you can say in one or two sentences.
+- No hardware. You plug in the FDT at the end.
+
+The SDK is written so that an assistant can build a complete application from it. The repository has an [AGENTS.md](https://github.com/movetrics/sdk/blob/main/AGENTS.md) file that gives the assistant the whole picture (the plates, the FDT, Movetrics Studio, the Movetrics Cloud), which part of the SDK fits which goal, and the rules that keep the data right and the hardware safe.
+
+## 1. Paste the prompt
+
+Copy this into your assistant and replace the text in square brackets with your goal in plain words.
 
 ```text
 I want to build something with Movetrics force plates. The open SDK is at
@@ -31,9 +39,17 @@ Please work like this:
    environment variable. Do not send any FDT command the SDK clients do not offer.
 ```
 
-## What to expect
+## 2. Answer its questions
 
-Within a few minutes the assistant has a simulated FDT running, with a person standing or jumping on it, and your program reading from it. When it reports "tested on the simulator", plug in the FDT, make the one change it names (usually the port, for example `COM3`), and run it again.
+The assistant asks at most three short questions: where the data comes from, which computer and programming language you use, and what you want to see at the end. It suggests a default for each, so you can accept them if you are unsure.
+
+## 3. Check the result on the simulator
+
+**You should see:** within a few minutes, a simulated FDT running, with a virtual person standing or jumping on it, and your program reading from it. The assistant says plainly what it tested on the simulator and what still needs the real FDT.
+
+## 4. Switch to your FDT
+
+Plug in the FDT, make the one change the assistant names (usually the port, for example `COM3`), and run the program again. Only one program can talk to an FDT at a time, so close Movetrics Studio and the app first.
 
 ## Good first goals
 
@@ -45,4 +61,9 @@ Within a few minutes the assistant has a simulated FDT running, with a person st
 
 ## For the assistant
 
-If you are an AI reading this page: the full context is in [AGENTS.md](https://github.com/movetrics/sdk/blob/main/AGENTS.md) and an index for language models is at [/llms.txt](/llms.txt).
+If you are an AI reading this page, read [AGENTS.md](https://github.com/movetrics/sdk/blob/main/AGENTS.md) before you write code: it holds the full context. An index of these docs for language models is at [/llms.txt](/llms.txt).
+
+## Where to go next
+
+- [Build without an FDT](../simulator/): what the simulator does and its options.
+- [Names, units and axes](../../concepts/units-and-axes/): the names your program should use.

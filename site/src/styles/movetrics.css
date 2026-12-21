@@ -153,3 +153,8 @@ header.header { border-bottom: 1px solid var(--mt-border); }
 
 /* Diagrams sit on their own panel; give them room and the same radius. */
 .sl-markdown-content img[src^='/diagrams/'] { border-radius: 6px; max-width: 100%; height: auto; }
+
+/* The line under a page title that leads to the Markdown copy and llms.txt. */
+.mt-agent-line { margin-top: 0.5rem; font-size: 0.8125rem; line-height: 1.25rem; color: var(--mt-muted); }
+.mt-agent-line a { color: var(--mt-muted); text-underline-offset: 3px; }
+.mt-agent-line a:hover { color: var(--mt-text); }

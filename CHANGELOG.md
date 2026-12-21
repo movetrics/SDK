@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the Movetrics SDK. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
+All notable changes to the Movetrics SDK (software development kit), newest first. The FDT (Force Data Terminal) is the box the force plates connect to; a host is the computer or phone that talks to it. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
 ## Unreleased 0.4.2 (2026-12-20): Studio exports with plates on any FDT port
 
@@ -14,7 +14,7 @@ All notable changes to the Movetrics SDK. Each entry says how it was checked: **
 
 Documentation only; no change to the protocol or the clients.
 
-- **Record with EMG and cameras**, section "With a cable": it now starts from the system that starts the session (its trigger or sync output into SYNC IN, event frames on, optionally START_ON_RISE), gives the pulse length SYNC IN needs at the default 0.5 ms debounce and how to lower it, and keeps the FDT's pulse train for systems with a trigger input only, with SYNC OUT's 3.3 V level. The LSL list no longer names Delsys, which has no LSL app of its own; it points such systems to the sync jack and the analog outputs.
+- **Record with EMG and cameras**, section "With a cable": it now starts from the system that starts the session (connect its trigger or sync output to SYNC IN, turn event frames on, and optionally use START_ON_RISE). It gives the pulse length that SYNC IN needs at the default debounce of 0.5 ms (the minimum time a signal must hold) and says how to lower the debounce. It keeps the FDT's pulse train for systems that only have a trigger input, and gives SYNC OUT's 3.3 V level. The LSL list no longer names Delsys, which has no LSL app of its own; it points such systems to the sync jack and the analog outputs.
 - Tested: the code on the page against the simulator (sync profile, a SYNC IN pulse every 0.5 s): every pulse arrived as `sync_in_rise` with the default and with a 0.1 ms debounce, and the pulse train reported its SYNC OUT edges (simulated).
 
 ## Unreleased 0.4.1 (2026-12-05): a C++ client, and XINGYING's SDK 4.1.0
@@ -71,7 +71,7 @@ Version 0.3.3 holds this entry and the four entries of 16 November below.
 
 - **Bridge 1.4.1.0 refused paired hosts**: it answered every write of a paired host to RX and to the update characteristics with ATT error 0x05, so a paired host looked unpaired. When the status line reads `fw=1.4.1.0`, a refused write in the Python `BleTransport` now also says to update the bridge to 1.4.1.1 or later, since pairing again does not help there (`refusal_hint`). Tested against a fake bleak.
 - **[Chapter 2.12](docs/02-transports.md)**: use bridge 1.4.1.1 or later; from 1.4.1.1 a Just Works build no longer insists on Secure Connections; from 1.4.1.2 the bridge starts nothing at the connection (security request after 1 s, link requests after access); the reset button's double press did not yet forget paired devices on a real unit; what was measured on one FDT with bridge 1.4.1.1.
-- **Public copy**: a call such as `len(firmware)` in `relay.py` and the link to `docs/` in the README keep their text; `tools/gen_clock_map_vectors.py` is part of the repository, so the vectors README links to it.
+- **Public copy of the SDK**: a call such as `len(firmware)` in `relay.py` and the link to `docs/` in the README now keep their text; `tools/gen_clock_map_vectors.py` is part of the repository, so the vectors README links to it.
 
 ## Unreleased (2026-11-16): XINGYING's stream in Python through NOKOV's library, experimental
 
@@ -107,9 +107,9 @@ The FDT reaches LabRecorder from every client: Python as before, a web page thro
 
 Newer FDT firmware keeps a stream with the host that started it, and newer Bluetooth bridges talk only to a paired host. Nothing in this entry was run on a real FDT by the SDK; the firmware facts are read from the firmware's code and its own tests.
 
-- **NACK 8 to START or STOP** now says what it most likely means: from firmware 1.2.8.28 the stream stays with the port (USB or Bluetooth) that started it, and the other port may only ask seven questions. `NackError.hint` (Python) and `FdtNackError.hint` (TypeScript) carry the explanation. Tested against fake transports.
+- **The error for a NACK 8** (the FDT refusing START or STOP) now says what it most likely means: from firmware 1.2.8.28 the stream stays with the port (USB or Bluetooth) that started it, and the other port may only ask seven questions. `NackError.hint` (Python) and `FdtNackError.hint` (TypeScript) carry the explanation. Tested against fake transports.
 - **Bluetooth pairing**: `BleTransport(address, pair=True)` asks the system to pair before subscribing (Linux, or a system that does not ask by itself); `bridge_needs_pairing(transport.bridge_status)` tells a pairing bridge (1.4 and later) from an older one. When the bridge refuses an unpaired host, `open()` or the write raises `TransportError` that explains the pairing window. Tested against a fake bleak. The Bluetooth example gained `--pair`.
-- **Bytes between frames**: after a press of the FDT's reset button a Bluetooth host can receive up to three 8-byte bursts between replies. The Python and TypeScript decoders skip them; new tests feed every nonce of both kinds of burst, including those that put a frame header inside the burst.
+- **Bytes between frames**: after a press of the FDT's reset button a Bluetooth host can receive up to three 8-byte bursts between replies. The Python and TypeScript decoders skip them; new tests feed every nonce (a 16-bit number inside the burst) of both kinds of burst, including those that put a frame header inside the burst.
 - **Docs**: [chapter 2](docs/02-transports.md) sections 2.3 and 2.12 (stream owner, pairing, status fields, the burst), [chapter 5](docs/05-measurement-stream.md) section 4.5, the command registry gains 0x66 (factory test). The capability table gains `stream_stays_with_starting_port`.
 - **Analog outputs** ([chapter 23](docs/23-analog-outputs.md), `contracts/analog-outputs.v1.json` 1.1.0): the zero offset is per unit (tens of mV possible; subtract the empty-plate mean), firmware before 1.2.8.21 gives moment outputs 100 times too large, keep the plates empty while Studio starts a test, start recording after the stream runs, use one rate and filter, and on an F1-3D S plate Mz is computed from Fx. The scale applies from 1.2.8.21.
 - **Docs site**: the Python page shows Bluetooth with pairing; the EMG and cameras page adds the analog zero and firmware notes.
@@ -141,7 +141,7 @@ First run of the Python client against a real FDT (firmware 1.2.8.24, two plates
 No code or protocol change; the packages stay at 0.3.0.
 
 - **Android app CSV** ([chapter 18](docs/18-export-formats.md), section 7): the Movetrics Android app's "Data as CSV" now writes the same wide table as the SDK's CSV writer (newtons, newton-metres, metres, Studio's signs, CoP empty below 50 N), named with the FDT firmware. Read from the app's code, not run on a phone here.
-- **Where each client stands** ([chapter 19](docs/19-vocabulary-and-units.md), section 7): TypeScript, MATLAB and the Android app now speak the shared vocabulary; the table said "not yet" or "raw wire values" for them. The Cloud API still uses Studio's channel names.
+- **Where each client stands** ([chapter 19](docs/19-vocabulary-and-units.md), section 7): TypeScript, MATLAB and the Android app now use the shared vocabulary (the common names and units); the table said "not yet" or "raw wire values" for them. The Cloud API still uses Studio's channel names.
 - **Compatibility**: the sync-modes row says which firmware line 1.2.8.24 is built on; versions 1.2.8.21 to 1.2.8.23 have no sync. Not yet measured on hardware.
 - **Wording**: chapter 18's sources and the Cloud export note name the Cloud, not the firmware, as their source; chapter 22 says where the sync wiring will appear instead of a garbled internal reference.
 - **Docs site**: the Cloud API page uses the Movetrics brand colours and fonts, light and dark (already live since 28 Oct; now kept in the source).

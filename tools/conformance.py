@@ -116,17 +116,31 @@ def matrix(clients: list[dict]) -> str:
     lines = [
         "# Conformance matrix",
         "",
-        f"Written by `tools/conformance.py` on {today}. A client conforms to a file when its tests read the file "
-        "and pass. \"not wired\" means the client's tests do not read that file yet: it may still decode those "
-        "bytes, but nothing checks it against the shared vectors.",
+        "This page shows which of the SDK's clients are checked against which shared test files (vectors: input bytes "
+        "and the values expected from them), and whether they pass. A client is one SDK library, for one programming "
+        "language.",
         "",
-        "| Client | Suite | Result |",
+        f"Written by `tools/conformance.py` on {today}. A client conforms to a file when its tests read the file "
+        "and pass.",
+        "",
+        "## Test suites",
+        "",
+        "| Client | Test suite | Result |",
         "|---|---|---|",
     ]
     for c in clients:
         result = ("passed" if c["ok"] else "FAILED") + f" ({c['summary']})" if c["ran"] else f"not run: {c['why']}"
         lines.append(f"| {c['name']} | {'ran here' if c['ran'] else '-'} | {result} |")
-    lines += ["", "| File | " + " | ".join(c["name"] for c in clients) + " |",
+    lines += ["", "## Test files",
+              "",
+              "Each cell says what a client does with one test file:",
+              "",
+              "- `pass` or `FAIL`: the client's tests read the file, and its test suite passed or failed.",
+              "- `wired, not run here`: the client's tests read the file, but were not run when this page was written.",
+              "- `not wired`: the client's tests do not read the file yet. The client may still decode those bytes, but "
+              "nothing checks it against the shared vectors.",
+              "",
+              "| File | " + " | ".join(c["name"] for c in clients) + " |",
               "|---|" + "---|" * len(clients)]
     for name in SHARED:
         cells = []
@@ -138,7 +152,8 @@ def matrix(clients: list[dict]) -> str:
             else:
                 cells.append("pass" if c["ok"] else "FAIL")
         lines.append(f"| `{name}` | " + " | ".join(cells) + " |")
-    lines += ["", "These suites check bytes and need no FDT. The Python client's runs on a real FDT are listed in "
+    lines += ["", "These test suites check bytes and need no FDT (Force Data Terminal, the box the force plates connect to). "
+              "The Python client's runs on a real FDT are listed in "
               "[Why you can trust it](https://developers.movetrics.com/concepts/tested/)."]
     return "\n".join(lines) + "\n"
 

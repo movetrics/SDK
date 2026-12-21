@@ -1,6 +1,9 @@
 # Start prompt: build with an AI assistant
 
-Copy the prompt below into Claude Code, Cursor, ChatGPT, Copilot or any coding assistant that can read the web or a folder. Replace the line in brackets with what you want, in your own words. You do not need to know the technical terms; the assistant asks what it needs.
+Copy the prompt below into Claude Code, Cursor, ChatGPT, Copilot or any coding assistant that can read the web or a folder on your computer.
+
+1. Replace the part in brackets with what you want, in your own words. You do not need to know the technical terms: the assistant asks what it needs.
+2. Send it. You do not need a force plate to get started.
 
 ---
 
@@ -30,11 +33,19 @@ Please work like this:
 
 ## What happens next
 
-The assistant reads the SDK's [AGENTS.md](AGENTS.md), which tells it how the plates, the FDT, Studio and the Cloud fit together, which part of the SDK fits your goal, and which rules keep your data right and your device safe. It then starts a simulated FDT on your computer, so you see your program working within minutes, with or without a plate.
+The assistant reads the SDK's [guide for AI agents](AGENTS.md). The guide tells it:
 
-When it says "tested on the simulator", that is the truth and not a disclaimer: plug in the FDT, make the one change it gives you, and run it again.
+- how the plates, the FDT (Force Data Terminal, the box the plates connect to), Movetrics Studio and Movetrics Cloud fit together,
+- which part of the SDK (software development kit) fits your goal,
+- which rules keep your data correct and your FDT safe.
+
+The assistant then starts a simulated FDT on your computer, a program that behaves like the real one, so you see your program working within minutes, with or without a plate.
+
+When the assistant says "tested on the simulator", it means exactly that: the program ran against the simulated FDT, not yet against yours. Plug in your FDT, make the change the assistant gives you, and run the program again.
 
 ## Good first goals
+
+Put one of these in place of the text in brackets, or use them as inspiration:
 
 - "Show me the live vertical force of each plate as a graph in the browser."
 - "Every time someone jumps, print the flight time and the jump height."

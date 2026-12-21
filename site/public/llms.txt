@@ -1,38 +1,66 @@
 # Movetrics SDK
 
-> Open SDK (Apache 2.0) for Movetrics F1-3D force plates and the FDT controller: live streaming over USB and Bluetooth at up to 2,000 samples per second per plate, Movetrics Studio CSV/C3D readers, CSV/C3D/OpenSim writers, Lab Streaming Layer, sync, a protocol simulator, and a read-only Movetrics Cloud API client. Clients in Python, TypeScript, MATLAB and C++ share one set of byte-level test vectors. Units: t s (FDT clock), fx fy fz N, mx my mz N·m, cop_x cop_y m (NaN below 50 N); gaps are reported, never filled.
+> Open SDK (Apache 2.0) that gets data from Movetrics F1-3D force plates into your own code and tools. The plates plug into the FDT (Force Data Terminal), which streams over USB-C or Bluetooth at up to 2,000 samples per second per plate. Clients in Python, TypeScript, MATLAB and C++ share one set of byte-level test vectors. The SDK also reads Movetrics Studio CSV and C3D files, writes CSV, C3D and OpenSim files, records through Lab Streaming Layer, includes a simulated FDT, and has a read-only client for the Movetrics Cloud API.
 
-Read AGENTS.md first: it maps user goals to SDK parts and lists the invariants and safety rules. Build against the simulator (`movetrics-fdt simulate --tcp 7800 --signal cmj`) before hardware. The clients send eight commands only; do not write raw bytes to the FDT.
+Facts that hold on every page:
+
+- Names and units: `t` in seconds (the FDT's own clock), `fx fy fz` in N, `mx my mz` in N·m, `cop_x cop_y` in m from the plate centre. CoP (centre of pressure) is NaN below 50 N of vertical force.
+- Missing samples are reported as gaps and never filled.
+- Build against the simulator first: `movetrics-fdt simulate --tcp 7800 --signal cmj`.
+- The clients send eight commands only. Never write raw bytes to an FDT: other command codes can destroy its calibration.
+
+Every page below is plain Markdown. Read AGENTS.md first when you are going to write code. [llms-full.txt](https://developers.movetrics.com/llms-full.txt) holds all pages in one file (large: prefer single pages).
 
 ## Start
-- [AGENTS.md](https://github.com/movetrics/sdk/blob/main/AGENTS.md): full context for coding agents
-- [Start prompt](https://github.com/movetrics/sdk/blob/main/START_PROMPT.md): the prompt a person pastes into an assistant
-- [The SDK in two minutes](https://developers.movetrics.com/start/two-minutes/): plain-language overview
-- [Why you can trust it](https://developers.movetrics.com/concepts/tested/): what was measured, simulated, not yet run
+- [AGENTS.md](https://raw.githubusercontent.com/movetrics/sdk/main/AGENTS.md): which part of the SDK fits which goal, a minimal working program, the rules that keep data right and the device safe
+- [Start prompt](https://raw.githubusercontent.com/movetrics/sdk/main/START_PROMPT.md): the prompt a person pastes into an assistant
+- [Which path is mine?](https://developers.movetrics.com/index.md): the guide for each goal
+- [The SDK in two minutes](https://developers.movetrics.com/start/two-minutes.md): what the SDK is, in plain words
+- [Build with an AI assistant](https://developers.movetrics.com/start/build-with-ai.md): the prompt and what to expect
 
-## Paths
-- [Python in 5 minutes](https://developers.movetrics.com/start/python/)
-- [MATLAB in 5 minutes](https://developers.movetrics.com/start/matlab/)
-- [C++ in 5 minutes](https://developers.movetrics.com/start/cpp/): Windows, Linux and macOS, no dependencies
-- [Excel in 5 minutes](https://developers.movetrics.com/start/excel/)
-- [Record with EMG and cameras](https://developers.movetrics.com/start/emg-and-cameras/)
-- [OpenSim and Pose2Sim](https://developers.movetrics.com/start/opensim/)
-- [Work with NOKOV XINGYING](https://developers.movetrics.com/start/nokov/)
-- [Build without an FDT (simulator)](https://developers.movetrics.com/start/simulator/)
+## Guides
+- [Python in 5 minutes](https://developers.movetrics.com/start/python.md): live stream and files in Python
+- [MATLAB in 5 minutes](https://developers.movetrics.com/start/matlab.md): live stream and files in MATLAB
+- [C++ in 5 minutes](https://developers.movetrics.com/start/cpp.md): live stream on Windows, Linux and macOS, no dependencies
+- [Excel in 5 minutes](https://developers.movetrics.com/start/excel.md): Movetrics Cloud recordings and results in a workbook
+- [Build without an FDT](https://developers.movetrics.com/start/simulator.md): the simulator
+- [Record with EMG and cameras](https://developers.movetrics.com/start/emg-and-cameras.md): Lab Streaming Layer and sync signals
+- [Plates in your camera's C3D](https://developers.movetrics.com/start/camera-c3d.md): merge plate data into a motion-capture file
+- [Work with NOKOV XINGYING](https://developers.movetrics.com/start/nokov.md): record next to or inside XINGYING
+- [OpenSim and Pose2Sim](https://developers.movetrics.com/start/opensim.md): external loads with the centre of pressure in place
+- [Ask Claude or ChatGPT](https://developers.movetrics.com/start/ai-assistants.md): questions about your Cloud data, no code
 
-## Reference
-- [Names, units and axes](https://github.com/movetrics/sdk/blob/main/docs/19-vocabulary-and-units.md)
-- [Host link framing](https://github.com/movetrics/sdk/blob/main/docs/03-host-link-framing.md)
-- [Host commands](https://github.com/movetrics/sdk/blob/main/docs/04-host-commands.md)
-- [Measurement stream](https://github.com/movetrics/sdk/blob/main/docs/05-measurement-stream.md)
-- [Studio export formats](https://github.com/movetrics/sdk/blob/main/docs/18-export-formats.md)
-- [Writing files](https://github.com/movetrics/sdk/blob/main/docs/21-writing-files.md)
-- [LSL and sync](https://github.com/movetrics/sdk/blob/main/docs/22-lsl-and-sync.md)
-- [Analog outputs](https://github.com/movetrics/sdk/blob/main/docs/23-analog-outputs.md)
-- [Test vectors](https://github.com/movetrics/sdk/blob/main/vectors/README.md)
-- [Cloud API (OpenAPI)](https://github.com/movetrics/sdk/blob/main/contracts/movetrics-public-api-v1.json)
-- [Firmware capabilities](https://github.com/movetrics/sdk/blob/main/contracts/firmware-capabilities.v1.json)
+## Concepts
+- [Names, units and axes](https://developers.movetrics.com/concepts/units-and-axes.md)
+- [Time, gaps and sync](https://developers.movetrics.com/concepts/time-and-sync.md)
+- [Why you can trust it](https://developers.movetrics.com/concepts/tested.md): what was measured, simulated, not yet measured
+
+## Protocol reference (to write your own client)
+- [Overview](https://developers.movetrics.com/reference/00-overview.md): the parts of the system and the order to read in
+- [Transports](https://developers.movetrics.com/reference/02-transports.md): USB serial and Bluetooth settings
+- [Host link framing](https://developers.movetrics.com/reference/03-host-link-framing.md): request, reply and stream frames, CRC
+- [Host commands](https://developers.movetrics.com/reference/04-host-commands.md): every command code, its reply and its safety class
+- [Measurement stream](https://developers.movetrics.com/reference/05-measurement-stream.md): the 24-byte frame, rates, time stamps, sync events
+- [Status, health and versions](https://developers.movetrics.com/reference/06-status-health-versions.md): status records, battery, firmware version
+
+## Data, files and instruments
+- [Names, units and frames](https://developers.movetrics.com/reference/19-vocabulary-and-units.md): the data contract
+- [Studio export formats](https://developers.movetrics.com/reference/18-export-formats.md)
+- [Writing CSV, C3D and OpenSim files](https://developers.movetrics.com/reference/21-writing-files.md)
+- [LSL and sync](https://developers.movetrics.com/reference/22-lsl-and-sync.md)
+- [Analog outputs](https://developers.movetrics.com/reference/23-analog-outputs.md)
+- [NOKOV XINGYING](https://developers.movetrics.com/reference/24-nokov.md)
+- [Motion capture](https://developers.movetrics.com/reference/25-motion-capture.md)
+
+## Testing
+- [Simulator](https://developers.movetrics.com/reference/20-simulator.md)
+- [Conformance and testing](https://developers.movetrics.com/reference/15-conformance-and-testing.md): when a client counts as correct
+- [Test vectors](https://raw.githubusercontent.com/movetrics/sdk/main/vectors/README.md): bytes in, values out
+
+## Machine-readable contracts
+- [Cloud API (OpenAPI)](https://raw.githubusercontent.com/movetrics/sdk/main/contracts/movetrics-public-api-v1.json)
+- [Firmware capabilities](https://raw.githubusercontent.com/movetrics/sdk/main/contracts/firmware-capabilities.v1.json)
 
 ## Optional
-- [Conformance matrix](https://github.com/movetrics/sdk/blob/main/CONFORMANCE.md)
-- [Changelog](https://github.com/movetrics/sdk/blob/main/CHANGELOG.md)
+- [Conformance matrix](https://raw.githubusercontent.com/movetrics/sdk/main/CONFORMANCE.md)
+- [Changelog](https://raw.githubusercontent.com/movetrics/sdk/main/CHANGELOG.md)
