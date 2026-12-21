@@ -3,3 +3,9 @@ dist/
 .astro/
 src/content/docs/reference/
 public/api/movetrics-public-api-v1.json
+# Markdown copies of the pages, written by scripts/sync-docs.mjs
+public/index.md
+public/llms-full.txt
+public/start/
+public/concepts/
+public/reference/

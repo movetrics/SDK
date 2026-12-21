@@ -1,10 +1,17 @@
 # Firmware capability table
 
+This table shows what each firmware version of the FDT (Force Data Terminal, the box the force plates connect to) can do, so that the host (the computer or phone that talks to it) knows what it can ask for.
+
 Generated from `contracts/firmware-capabilities.v1.json` (contract `movetrics.firmware-capabilities/1.0.0`, updated 2026-11-15). Do not edit by hand.
 
-Each row is a firmware version. A capability holds from the version in its row until a later entry with the same name. Versions before 1.2.8.0 or versions that cannot be read give `unknown`.
+How to read it:
 
-Evidence words:
+1. Find the row with the highest version that is not newer than your FDT's firmware version. Every cell in that row applies to your FDT.
+2. For firmware older than 1.2.8.0, or a version that cannot be read, every capability is `unknown`.
+
+Each column is one capability, and its `says` text in `contracts/firmware-capabilities.v1.json` explains it. Column names that end in `_s`, `_ms` or `_hz` hold seconds, milliseconds or hertz. `true` and `false` say whether the firmware has the capability. `null` means that the value does not apply to that firmware.
+
+Each cell shows a value and, in brackets, how that value is known:
 
 - `measured`: seen on a real FDT
 - `code`: read in the firmware source, not seen on a device
@@ -26,6 +33,6 @@ Evidence words:
 | 1.2.8.27 | true (code) | 1000 (measured) | true (measured) | true (measured) | 300 (measured) | 6000 (measured) | true (measured) | true (measured) | true (code) | true (code) | true (code) | 4 (measured) | 1000 (measured) | 2410 (measured) | true (code) | true (code) | false (code) |
 | 1.2.8.28 | true (code) | 1000 (measured) | true (measured) | true (measured) | 300 (measured) | 6000 (measured) | true (measured) | true (measured) | true (code) | true (code) | true (code) | 4 (measured) | 1000 (measured) | 2410 (measured) | true (code) | true (code) | true (code) |
 
-Ask the FDT: builds numbered 1.2.8.24 and 1.2.8.25 differ, so on those two numbers probe GET_SYNC_MODE (NACK 7 means no sync) and count the plate addresses in the stream instead of trusting the version.
+**Ask the FDT: builds numbered 1.2.8.24 and 1.2.8.25 differ**, so on those two numbers do not trust the version number. Send GET_SYNC_MODE (the reply NACK 7, the FDT's "unknown command" error, means it has no sync) and count the plate addresses in the data stream.
 
-Side branch: firmware 1.2.9.0 is read as 1.2.8.8 until the version is renumbered.
+Versions built on a side branch are looked up as the version they were built on: look up firmware 1.2.9.0 as 1.2.8.8 until the version is renumbered.

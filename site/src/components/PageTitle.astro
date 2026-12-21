@@ -1,0 +1,13 @@
+---
+// Starlight's page title, followed by one quiet line that leads to the plain Markdown of the same page and to the
+// index of all pages. It is in the page body, not only in <head>, so an AI agent that reads the page finds it.
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+const id = Astro.locals.starlightRoute.id || 'index';
+---
+
+<Default><slot /></Default>
+{id !== '404' && (
+  <p class="mt-agent-line not-content">
+    <a href={`/${id}.md`}>This page as Markdown</a> · <a href="/llms.txt">Index for AI agents (llms.txt)</a>
+  </p>
+)}

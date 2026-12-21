@@ -1,21 +1,30 @@
 ---
 title: Why you can trust it
-description: How the SDK is built and checked, which numbers were measured against independent references, and what each claim rests on.
+description: Evidence for the SDK's numbers - the shared test vectors every client passes, checks measured against references outside the SDK (CoP, C3D, streaming rate, LSL, XINGYING), the commands the clients refuse to send, and what is not yet measured.
 ---
 
-Force data is only useful if the numbers are right and you know what they rest on. This page is for the person who decides whether to build on the SDK: what makes it reliable, which numbers were measured against references outside the SDK, and how each part was run: on a real FDT, on real recordings, or on the simulator.
+Force data is only useful if the numbers are right and you know what they rest on. This page is for the person who decides whether to build on the SDK. It shows what makes the SDK reliable, which numbers were measured against references outside the SDK, and how each part was run: on a real FDT, on real recordings, or on the simulator.
+
+**Words used on this page:**
+
+- **FDT** (Force Data Terminal): the box the force plates plug into.
+- **Measured:** checked on real hardware or real recordings. **Simulated:** checked on the SDK's simulator. **Not yet measured:** built, but not run that way yet.
+- **rms** (root mean square): the typical size of a difference between two sets of values.
+- **CoP** (centre of pressure): the point under the feet where the force is centred.
 
 ## One contract, four languages, the same test data
 
 ![One contract, one set of test data, every client](/diagrams/contract.svg)
 
-The SDK starts from a written contract, not from a client library. The [reference](../../reference/00-overview/) describes every byte the FDT sends and accepts, and the [vocabulary](../../reference/19-vocabulary-and-units/) fixes the names, units, axes and signs every client must produce. From that contract come shared test files (`vectors/`): 53 byte-level cases for framing, the stream, status replies, the version probe and the checksum, 7 vocabulary cases that turn frames into samples, gaps and events, 3 clock-mapping cases that put FDT stamps on the Lab Streaming Layer clock, plus golden files for sync events and for the C3D writer. Each case is an input and the exact output it must give.
+The SDK starts from a written contract, not from a client library (a client is the code that talks to the FDT in one programming language). The [reference](../../reference/00-overview/) describes every byte the FDT sends and accepts, and the [vocabulary](../../reference/19-vocabulary-and-units/) fixes the names, units, axes and signs every client must produce. From that contract come shared test files, called test vectors (`vectors/`): 53 byte-level cases for framing, the stream, status replies, the version probe and the checksum, 7 vocabulary cases that turn frames into samples, gaps and events, 3 clock-mapping cases that put FDT stamps on the clock of Lab Streaming Layer (LSL, a system that records several devices together), plus golden files (reference files that the output must match exactly) for sync events and for the C3D writer. Each case is an input and the exact output it must give.
 
 The Python client runs all of those files in its test suite; the TypeScript client runs all but the clock map, which it leaves to the Python relay; the MATLAB toolbox runs the checksum, stream, vocabulary, sync and clock-map files, the parts it uses; the C++ client runs all but the clock map, which it does not use; the C3D golden file is read by the Python writer's tests. A generated report, [CONFORMANCE.md](https://github.com/movetrics/sdk/blob/main/CONFORMANCE.md), says for each file and each client whether it was read and passed, and never marks a file as passed for a client that does not read it. Today: Python 368 tests, TypeScript 215, MATLAB (run in GNU Octave) 75 checks, C++ 73 vector cases plus its client, adapter and simulator tests, all passing. A Python test that needs an optional library (pyserial, bleak, ezc3d, pylsl, websockets, NOKOV's SDK library) is skipped when that library is not installed, and says which one; the MATLAB end-to-end LSL check runs only with liblsl-Matlab on the path.
 
-So a team that writes its own client, in C#, Swift or Rust, has a finish line: pass the same vectors and it decodes the FDT exactly as the reference clients do.
+So a team that writes its own client, in C#, Swift or Rust, has a clear finish line: pass the same vectors and it decodes the FDT exactly as the reference clients do.
 
 ## Measured against independent references
+
+Each row is one check: what was checked, what it was compared against, and the result. The label at the end of a result says whether it was measured, computed or simulated.
 
 | Check | Reference | Result |
 |---|---|---|
@@ -41,11 +50,11 @@ For C3D, the SDK's writer moves the moments to the plate surface and sets the or
 
 ## Safe by construction
 
-The FDT also accepts commands that update firmware, write calibration, reset the device or change how the plates are polled. The clients cannot send them. They implement eight commands (start, stop, status, firmware version, keep-alive, sample rate, and the two sync-mode commands), and every other code is listed in `commands.py` and `commands.ts` with the reason it is left out; asking for one raises an error before a byte is written. Through these clients an application can start and stop the stream and set the sample rate, the sleep timer and the sync mode; it cannot update firmware, write calibration or re-zero the plates.
+The FDT also accepts commands that update firmware, write calibration, reset the FDT or change how the plates are polled. The SDK clients cannot send them. They implement eight commands (start, stop, status, firmware version, keep-alive, sample rate, and the two sync-mode commands), and every other code is listed in `commands.py` and `commands.ts` with the reason it is left out; asking for one raises an error before a byte is written. Through these clients an application can start and stop the stream and set the sample rate, the sleep timer and the sync mode. It cannot update firmware, write calibration or re-zero the plates.
 
 ## Nothing hidden
 
-- **Time comes from the FDT's own clock**, not from when the computer happened to read the data, so USB or Bluetooth jitter does not move a sample.
+- **Time comes from the FDT's own clock**, not from when the computer happened to read the data, so USB or Bluetooth jitter (irregular delivery delay) does not move a sample.
 - **Gaps are reported, never filled.** A missing stretch shows up as a `Gap` with its length; the files say where it was. Some exports smooth a hole over with a uniform time grid; this SDK does not.
 - **Every result from the Cloud names its method and version**, so a number can be traced to the calculation that made it.
 
@@ -55,7 +64,7 @@ The Python core uses only the standard library; USB, Bluetooth, C3D and LSL supp
 
 ## What is measured next
 
-These parts are built and tested the way the right column says. Their run on hardware, or in the named program, is the next measurement, and this page will show its result.
+These parts are built and tested in the way the right column says. Running them on hardware, or in the named program, is the next measurement, and this page will show its result.
 
 | Part | How it is tested today |
 |---|---|
@@ -69,4 +78,10 @@ These parts are built and tested the way the right column says. Their run on har
 | Sync modes (start on trigger, event frames) | A host asks the FDT for them (`get_sync_mode()`); a real FDT with the sync jack answered that probe (measured). Edge timing simulated, on hardware not yet measured |
 | NOKOV XINGYING | Take sync, Remote Control and the analog plate worksheet follow XINGYING's manual and run end to end with the simulator; the SDK client runs against NOKOV's two published library builds and reads both frame layouts NOKOV's SDK has used; the plate file is checked byte for byte against one from XINGYING. With XINGYING running: not yet measured |
 
-Each page in these docs carries its own "Tested on" line with the same three labels: **measured** (on real hardware or real recordings), **simulated** (on the simulator), or **not yet measured**.
+Guides that depend on hardware or outside software end with a "Tested on" line that uses the same three labels: **measured** (on real hardware or real recordings), **simulated** (on the simulator), or **not yet measured**.
+
+## Where to go next
+
+- [Names, units and axes](../units-and-axes/): what each value means.
+- [Time, gaps and sync](../time-and-sync/)
+- [Build without an FDT](../../start/simulator/): run the simulator yourself.
