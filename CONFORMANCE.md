@@ -1,12 +1,12 @@
 # Conformance matrix
 
-Written by `tools/conformance.py` on 2026-12-05. A client conforms to a file when its tests read the file and pass. "not wired" means the client's tests do not read that file yet: it may still decode those bytes, but nothing checks it against the shared vectors.
+Written by `tools/conformance.py` on 2026-12-20. A client conforms to a file when its tests read the file and pass. "not wired" means the client's tests do not read that file yet: it may still decode those bytes, but nothing checks it against the shared vectors.
 
 | Client | Suite | Result |
 |---|---|---|
-| Python | ran here | passed (Ran 368 tests in 29.754s OK (skipped=4)) |
+| Python | ran here | passed (Ran 375 tests in 24.005s OK (skipped=5)) |
 | TypeScript | ran here | passed (215 pass, 0 fail) |
-| MATLAB (Octave) | ran here | passed (75 checks) |
+| MATLAB (Octave) | ran here | passed (73 checks) |
 | C++ | ran here | passed (100% tests passed, 0 tests failed out of 4) |
 
 | File | Python | TypeScript | MATLAB (Octave) | C++ |

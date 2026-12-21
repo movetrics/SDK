@@ -2,7 +2,7 @@
 
 Public edition of the SDK specification. Statements are marked code (read in the firmware), measured (seen on a device) or vector (covered by the test vectors).
 
-This chapter says how to decide whether an implementation of the host link conforms to the controller and to the SDK. The SDK clients are the Python package in [python/](../python/), the TypeScript client in [ts/](../ts/), the MATLAB client in [matlab/](../matlab/) and the C++ client in [cpp/](../cpp/), version 0.4.1.
+This chapter says how to decide whether an implementation of the host link conforms to the controller and to the SDK. The SDK clients are the Python package in [python/](../python/), the TypeScript client in [ts/](../ts/), the MATLAB client in [matlab/](../matlab/) and the C++ client in [cpp/](../cpp/), version 0.4.2.
 
 The protocol chapters describe firmware 1.2.8.0. Later firmware keeps the same frames and adds the capabilities listed in [COMPATIBILITY.md](../COMPATIBILITY.md) (the stream rate, sleep, the sync modes). Conformance has four levels.
 

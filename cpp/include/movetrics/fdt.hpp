@@ -25,7 +25,7 @@
 namespace movetrics {
 namespace fdt {
 
-inline constexpr const char* kLibraryVersion = "0.4.1";
+inline constexpr const char* kLibraryVersion = "0.4.2";
 
 using Bytes = std::vector<std::uint8_t>;
 

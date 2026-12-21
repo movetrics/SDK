@@ -1,12 +1,14 @@
 # 18 Export formats: Studio files, the live stream and the Cloud API
 
-This document says what is in each file or stream a customer gets from a Movetrics system: units, axes, origins, timestamps, filtering and sample rate, with one annotated example each. It covers the live FDT stream (USB or Bluetooth), the three files Movetrics Studio writes per exam (`-channels.csv`, `-details.csv`, `.c3d`), and the Movetrics Cloud read API. Each statement is marked **measured** (checked on a real file or capture, named), **owner** (decided by Movetrics), **code** (read from firmware or Studio configuration) or **inferred** (fitted, not confirmed by the plate maker). Readers: Python `movetrics_fdt.files` and `movetrics_fdt.cloud`, MATLAB `matlab/+movetrics`.
+This document says what is in each file or stream a customer gets from a Movetrics system: units, axes, origins, timestamps, filtering and sample rate, with one annotated example each. It covers the live FDT stream (USB or Bluetooth), the files Movetrics Studio writes per exam (`-channels.csv`, `-details.csv`, `-configuration.csv`, `.c3d`, and `-motion.csv` when the exam has motion capture), and the Movetrics Cloud read API. Each statement is marked **measured** (checked on a real file or capture, named), **owner** (decided by Movetrics), **code** (read from firmware or Studio configuration), **format** (Studio's export format description, December 2026, Studio 0.28.4) or **inferred** (fitted, not confirmed by the plate maker). Readers: Python `movetrics_fdt.files` and `movetrics_fdt.cloud`, MATLAB `matlab/+movetrics`.
 
 Sources checked on 28 Oct 2026: Studio exports of 10 Oct 2026 (Free Run, 7,761 rows) and 14 Oct 2026 (CMJ Analysis, double platform, 10,561 rows, CSV and C3D of the same exam); discovery firmware 1.2.8.2; Studio's `config.ini`; `the Movetrics Cloud source (private)` `services/api/app/api_v1.py`, `profiles/movetrics-studio/1.0.0.json` and `python/movetrics-ingestion/movetrics_ingestion/fdt_geometry.py`; on 1 Nov 2026, the Android app's CSV export code (Section 7).
 
 ## 1. The plates and their axes
 
-An F1-3D plate is 35 cm by 60 cm (owner, 26 Oct 2026). A double-platform system puts two plates side by side, the 35 cm sides along x and touching, the 60 cm sides along y. Plate 1 (`p1`) is at negative x, plate 2 (`p2`) at positive x (inferred: fitted from the 14 Oct export, residual 0.37 mm, and the same order as the C3D corners in Section 4).
+An F1-3D plate is 35 cm by 60 cm (owner, 26 Oct 2026); an F1-3D S plate is 40 cm by 28 cm; both are 30 mm thick. A double-platform system puts two F1-3D plates side by side, the 35 cm sides along x and touching, the 60 cm sides along y. Plate 1 (`p1`) is at negative x, plate 2 (`p2`) at positive x (inferred: fitted from the 14 Oct export, residual 0.37 mm, and the same order as the C3D corners in Section 4).
+
+**Plate names are FDT ports.** The `pN_` prefix of a column is the port the plate is on, the same number as `platform_id` in `-configuration.csv` (format). Two plates on ports 1 and 2 are `p1_` and `p2_`; an F1-3D S pair on ports 3 and 4 is `p3_` and `p4_`, with its own `comb_` columns. Where a plate stands follows from the configuration (Section 5.1), not from its number. The readers accept any port: `StudioRecording.plates` lists them in port order, and `StudioRecording.plate_centres_m()` gives each plate's centre in the `comb_` frame.
 
 | Quantity | Unit | Direction | Status |
 |---|---|---|---|
@@ -18,7 +20,7 @@ The plate CoP follows from its own columns of a Studio export as
 
     x = (-My - d·Fx) / Fz        y = (-Mx + d·Fy) / Fz        d = 0.030 m
 
-This reproduces Studio's CoP columns to 0.28 mm rms on both plates of the 14 Oct export, which is the 1 mm rounding of those columns (measured). The y formula has the opposite sign to the textbook -Mx/Fz because Studio negates Fy and Mx (Section 2.3). Moments alone (d = 0) are 0.3 to 3.4 mm off. Studio writes no CoP below |Fz| = 50 N (`CopForceThreshold`, code). The combined CoP is the Fz-weighted mean of the plate CoPs moved by ∓0.175 m in x (measured, within 2 mm, the rounding).
+This reproduces Studio's CoP columns to 0.28 mm rms on both plates of the 14 Oct export, which is the 1 mm rounding of those columns (measured). The y formula has the opposite sign to the textbook -Mx/Fz because Studio negates Fy and Mx (Section 2.3). Moments alone (d = 0) are 0.3 to 3.4 mm off. Studio writes no CoP below |Fz| = 50 N (`CopForceThreshold`, code). The combined CoP is the Fz-weighted mean of the plate CoPs moved to the plate centres; the `comb_` moments are about the centroid of the plate centres (format). For the F1-3D pair the centres are ∓0.175 m in x (measured on the 14 Oct export, within 2 mm, the rounding); for an F1-3D S pair 31 cm apart they are ∓0.155 m (measured on a December 2026 export, 0.4 mm). The same formula with d = 0.030 m reproduces the S plates' CoP columns to 0.27-0.36 mm rms (measured).
 
 ## 2. The live stream (USB and Bluetooth)
 
@@ -62,9 +64,9 @@ Annotated first rows of the 14 Oct 2026 export (measured):
 
 - `Timestamp`: FDT ticks of 0.1 ms from the start of the recording. Steps of 10 ticks (1,000 rows/s) in the 14 Oct export, 20 ticks (500 rows/s) in the 10 Oct export (measured). Whether Studio passes the FDT stamp through or re-times rows is not confirmed.
 - **Gaps are real**: the 14 Oct export has one step of 410 ticks, a 41 ms hole at 5.28 s (measured). Use the Timestamp column, never the row number, as time. The readers report gaps (`StudioRecording.gaps`, MATLAB `rec.gaps`).
-- `p1_*`, `p2_*`: per plate, N and N·m, Studio signs (Section 2.3). In the October 2026 exports the values are whole numbers written with two decimals; a June 2026 export carries fractions such as 336.61875 (measured), so the Studio version matters.
-- `comb_*`: the two plates combined. Forces are the sums (987 = 404 + 583). Moments are about the midpoint between the plates and carry decimals (measured).
-- `*_COPx`, `*_COPy`: m, three decimals (1 mm), empty below 50 N (measured; Section 1). Exports from before October 2026 have no CoP columns (June 2026 files, measured): compute CoP with the formula in Section 1.
+- `pN_*` (`p1_*`, `p2_*`, or `p3_*`, `p4_*` for plates on ports 3 and 4): per plate, N and N·m, Studio signs (Section 2.3). In the October 2026 exports the values are whole numbers written with two decimals; a June 2026 export carries fractions such as 336.61875 (measured), so the Studio version matters.
+- `comb_*`: all plates combined. Forces are the sums (987 = 404 + 583). Moments are about the centroid of the plate centres, the midpoint for a pair, and carry decimals (measured).
+- `*_COPx`, `*_COPy`: m, three decimals (1 mm), on the top surface (corrected for the 30 mm depth), empty at or below the `COP threshold (N)` in `-details.csv`, 50 N by default (measured; Section 1). Exports from before October 2026 have no CoP columns (June 2026 files, measured): compute CoP with the formula in Section 1.
 - Filtering: whatever the FDT applied (Section 2.5). Studio does not send a filter setting with its default `CutoffFreq = 0` (code), so Studio files carry the FDT's 50 Hz low-pass unless something else set it.
 
 ## 4. Studio `.c3d`
@@ -81,11 +83,43 @@ The 14 Oct 2026 C3D of the same exam (measured with ezc3d):
 | `FORCE_PLATFORM:ORIGIN` | (0, 0, -30) mm for both plates: the moment reference 30 mm below the top |
 | `POINT:RATE` | 1,000 Hz; no markers |
 
-**The C3D hides gaps.** It has the same 10,561 samples as the CSV but places them on a uniform 1 ms grid, so after the 41 ms hole every C3D time is 41 ms earlier than the FDT clock, and the file ends at 10.560 s where the CSV ends at 10.600 s (measured). Align C3D data with other devices only before a gap, or use the CSV. The C3D lab frame (origin at a corner of plate 1) differs from the CSV CoP frame (plate centres): convert with the corners above.
+**The C3D hides gaps.** It has the same 10,561 samples as the CSV but places them on a uniform 1 ms grid, so after the 41 ms hole every C3D time is 41 ms earlier than the FDT clock, and the file ends at 10.560 s where the CSV ends at 10.600 s (measured). Align C3D data with other devices only before a gap, or use the CSV. The C3D lab frame (origin at a corner of plate 1) differs from the CSV CoP frame (plate centres): convert with the corners above. The analog channels carry the same names as the CSV columns, so plates on ports 3 and 4 are `p3_*` and `p4_*`; CoP points, where Studio writes them, are named `pN_COP` with the same N (earlier exports: `COP1`, `COP2`) (format).
 
 ## 5. Studio `-details.csv`
 
 Two columns, `Field,Value`. Fields seen (measured): Exam ID, Examinator, Exam Type (for example `CMJ Analysis`, `Free Run`), Exam Date, Start Time, End Time, Duration (seconds), Recording duration (seconds), Subject First Name, Subject Last Name, Subject Height (mm), Subject Weight (g), Subject Date of Birth, Subject Sex, Project Name, Project Description, Configuration Name (`Double Platform`), Configuration Description, Notes. It holds personal data. `Duration` is the exam window; `Recording duration` matches the last Timestamp (10.600 s, measured).
+
+Studio 0.28.4 renames two fields and adds three (format):
+
+| Field | Meaning | Before 0.28.4 |
+|---|---|---|
+| `Session length (seconds)` | End time minus start time on the computer's clock | `Duration (seconds)` |
+| `Recorded data length (seconds)` | Last Timestamp minus first Timestamp | `Recording duration (seconds)` |
+| `Sample rate (Hz)` | Nominal rate, from the median Timestamp step | not written |
+| `Timestamp unit` | `100 us device ticks` | not written |
+| `COP threshold (N)` | CoP is empty at or below this Fz | not written |
+
+`Subject Date of Birth` is `yyyy-MM-dd`, empty when unknown. Use the Timestamp column for time either way; `StudioRecording.recorded_length_s` reads whichever of the two length fields the file has.
+
+### 5.1 Studio `-configuration.csv`
+
+The exam's plate layout. Its `[Platforms]` section has one row per plate (format):
+
+    [Platforms]
+    platform_id,x_position,y_position,orientation,model,thickness,is_real_address
+    3,28,0,E,single,30,1
+    4,59,0,E,single,30,1
+
+- `platform_id`: the FDT port, the N of the `pN_` columns. A Combi platform uses two ports (n and n+1) and has one row (n).
+- `x_position`, `y_position`: cm, the position of the plate's marked corner on the floor, which depends on the orientation.
+- `orientation`: N, E, S or W. `model`: `double` (F1-3D, 35 x 60 cm, the long side along y at N and S) or `single` (F1-3D S, 40 x 28 cm, the long side along x at N and S); E and W turn a plate by 90 degrees.
+- `thickness`: mm, the depth d of the CoP formula in Section 1.
+
+When every plate has a row and all share one model and orientation, the corner offsets cancel and the plate centres in the `comb_` frame are the positions about their mean: 28 and 59 cm give ∓0.155 m, matching a fit of Studio's own `comb_` columns within 0.4 mm (measured, F1-3D S pair at E; and ∓0.175 m for an F1-3D pair at N, 0 and 35 cm). The readers do exactly this (`read_studio_configuration`, `StudioRecording.plate_centres_m()`), and `Recording.from_studio` turns side-by-side layouts into C3D corners. With mixed models or orientations, or a Combi platform, they return no centres rather than guess: set `recording.layout` yourself before writing C3D or OpenSim files.
+
+### 5.2 Studio `-motion.csv`
+
+Written only when the exam has motion capture, with the same file prefix (format). The SDK does not read it yet; to put camera data and plates in one file, use `merge-c3d` ([25-motion-capture.md](25-motion-capture.md)).
 
 ## 6. Movetrics Cloud read API v1
 

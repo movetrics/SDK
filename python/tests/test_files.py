@@ -8,10 +8,12 @@ birth, height, weight and exam id.
 from __future__ import annotations
 
 import math
+import tempfile
 import unittest
 from pathlib import Path
 
-from movetrics_fdt.files import read_studio_csv, read_studio_details
+from movetrics_fdt.files import read_studio_configuration, read_studio_csv, read_studio_details
+from movetrics_fdt.writers import STUDIO_CORNERS_MM, Recording, studio_layout_mm
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 CHANNELS = FIXTURES / "studio-2026-10-14-excerpt-channels.csv"
@@ -73,6 +75,88 @@ class CombinedCopTests(unittest.TestCase):
             self.assertTrue(math.isclose(x, c["comb_COPx"][i], abs_tol=0.002))  # type: ignore[arg-type]
             checked += 1
         self.assertGreater(checked, 100)
+
+
+# Studio's export format of December 2026: the pN_ prefix is the FDT port, so an F1-3D S pair on ports 3 and 4 writes
+# p3_ and p4_ columns, and <stem>-configuration.csv says where each plate stands. The files below are synthetic, in
+# the layout of that format (CRLF, [Platforms] section); the plate positions are the ones of the two real exports the
+# centres were measured on (S pair at E, 28 and 59 cm; F1-3D pair at N, 0 and 35 cm).
+S_PAIR_CONFIGURATION = (
+    "[Configuration]\r\nname,S pair\r\n\r\n[Platforms]\r\n"
+    "platform_id,x_position,y_position,orientation,model,thickness,is_real_address\r\n"
+    "3,28,0,E,single,30,1\r\n4,59,0,E,single,30,1\r\n"
+)
+F1_PAIR_CONFIGURATION = (
+    "[Platforms]\r\nplatform_id,x_position,y_position,orientation,model,thickness,is_real_address\r\n"
+    "1,0,0,N,double,30,1\r\n2,35,0,N,double,30,1\r\n"
+)
+
+
+def _write_exam(folder: Path, ports: tuple[int, int], configuration: str | None) -> Path:
+    names = ["ForceX", "ForceY", "ForceZ", "MomentX", "MomentY", "MomentZ"]
+    header = ["Timestamp"] + [f"p{port}_{name}" for port in ports for name in names] + [f"comb_{name}" for name in names]
+    rows = []
+    for i in range(20):
+        a = [1.0, -2.0, 400.0 + i, 3.0, -4.0, 0.5]
+        b = [-1.0, 2.0, 300.0, -3.0, 4.0, 0.25]
+        comb = [x + y for x, y in zip(a, b)]
+        rows.append([str(10 * i)] + [f"{v:.2f}" for v in a + b + comb])
+    channels = folder / "2026-12-14_10_00_00_000_-_Exam-channels.csv"
+    channels.write_text("\r\n".join(",".join(r) for r in [header] + rows) + "\r\n", encoding="utf-8")
+    (folder / "2026-12-14_10_00_00_000_-_Exam-details.csv").write_text(
+        "Field,Value\r\nSample rate (Hz),1000\r\nTimestamp unit,100 us device ticks\r\nCOP threshold (N),50\r\n"
+        "Session length (seconds),2.5\r\nRecorded data length (seconds),0.19\r\n", encoding="utf-8")
+    if configuration is not None:
+        (folder / "2026-12-14_10_00_00_000_-_Exam-configuration.csv").write_text(configuration, encoding="utf-8")
+    return channels
+
+
+class StudioPortsAndConfigurationTests(unittest.TestCase):
+    def test_s_pair_on_ports_3_and_4_reads_with_its_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            recording = read_studio_csv(_write_exam(Path(tmp), (3, 4), S_PAIR_CONFIGURATION))
+        self.assertEqual(recording.plates, ["p3", "p4"])
+        self.assertEqual(recording.sample_rate_hz, 1000.0)
+        self.assertEqual(recording.configuration["p3"]["model"], "single")
+        # Measured on the real export: -0.1551 / +0.1551 m from Studio's comb_ columns.
+        self.assertEqual(recording.plate_centres_m(), {"p3": (-0.155, 0.0), "p4": (0.155, 0.0)})
+        self.assertEqual(recording.recorded_length_s, 0.19)
+        xs, _ = recording.plate_cop("p4")
+        self.assertIsNotNone(xs[0])
+
+    def test_recording_from_an_s_pair_keeps_port_numbers_and_gets_s_plate_corners(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            recording = Recording.from_studio(read_studio_csv(_write_exam(Path(tmp), (3, 4), S_PAIR_CONFIGURATION)))
+        self.assertEqual(sorted(recording.plates), [3, 4])
+        # F1-3D S at E: 0.28 m along x, 0.40 m along y; centres 0.31 m apart.
+        self.assertEqual(recording.layout[3], ((280.0, 400.0, 0.0), (0.0, 400.0, 0.0), (0.0, 0.0, 0.0), (280.0, 0.0, 0.0)))
+        self.assertEqual(recording.layout[4][0], (590.0, 400.0, 0.0))
+
+    def test_f1_3d_pair_configuration_gives_the_measured_studio_corners(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            studio = read_studio_csv(_write_exam(Path(tmp), (1, 2), F1_PAIR_CONFIGURATION))
+        self.assertEqual(studio.plate_centres_m(), {"p1": (-0.175, 0.0), "p2": (0.175, 0.0)})
+        self.assertEqual(studio_layout_mm(studio), STUDIO_CORNERS_MM)
+
+    def test_no_guessing_for_mixed_or_missing_plates(self) -> None:
+        mixed = S_PAIR_CONFIGURATION.replace("4,59,0,E,single", "4,59,0,N,single")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(read_studio_csv(_write_exam(Path(tmp), (3, 4), mixed)).plate_centres_m(), {})
+        with tempfile.TemporaryDirectory() as tmp:
+            bare = read_studio_csv(_write_exam(Path(tmp), (3, 4), None))
+            self.assertEqual(bare.plate_centres_m(), {})
+            with self.assertRaises(ValueError):
+                from movetrics_fdt.writers import write_mot
+                write_mot(Recording.from_studio(bare), Path(tmp) / "x.mot")
+
+    def test_old_details_field_names_still_give_the_recorded_length(self) -> None:
+        self.assertEqual(read_studio_csv(CHANNELS).recorded_length_s, 10.6)
+
+    def test_configuration_without_platforms_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x-configuration.csv"
+            path.write_text("[Configuration]\r\nname,x\r\n", encoding="utf-8")
+            self.assertEqual(read_studio_configuration(path), {})
 
 
 if __name__ == "__main__":

@@ -291,14 +291,14 @@ def _read_c3d_fdt(path: Path) -> FdtTake:
     c3d = ezc3d.c3d(str(path))
     parameters = c3d["parameters"]
     labels = _strings(parameters["ANALOG"].get("LABELS"))
-    if any(label.startswith("p1_Force") for label in labels):
+    if any(re.match(r"p\d{1,2}_Force[XYZ]$", label) for label in labels):
         from .files import read_studio_c3d
 
         studio = read_studio_c3d(path)
         columns = studio["columns"]
         names = dict(zip(("ForceX", "ForceY", "ForceZ", "MomentX", "MomentY", "MomentZ"), CHANNELS))
-        plates = {int(p[1]): {short: list(columns[f"{p}_{long}"]) for long, short in names.items()}
-                  for p in ("p1", "p2") if f"{p}_ForceZ" in columns}
+        ports = sorted({int(label[1:].split("_", 1)[0]) for label in columns if re.match(r"p\d{1,2}_ForceZ$", label)})
+        plates = {port: {short: list(columns[f"p{port}_{long}"]) for long, short in names.items()} for port in ports}
         rec = Recording(float(studio["rate_hz"]), list(studio["time_s"]), plates, metadata={"source": "studio_c3d"})
         take = FdtTake(rec, "studio-c3d", _sha256(path))
         take.notes.append("Studio's C3D puts its rows on a uniform grid and hides holes in the stream: "

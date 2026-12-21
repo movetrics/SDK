@@ -111,6 +111,17 @@ assert(numel(g) == 1 && abs(g.start_t - 1.001) < 1e-12 && abs(g.end_t - 1.004) <
 assert(isempty(g1) && numel(g2) == 1 && g2.missing == 4 && abs(g2.start_t - 1.0005) < 1e-12);
 passed = passed + 3;
 
+% readStudioCsv: Studio names plates by FDT port, so an F1-3D S pair on ports 3 and 4 writes p3_ and p4_ columns.
+dirS = tempname(); mkdir(dirS);
+sp = fullfile(dirS, 'pair-channels.csv');
+fid = fopen(sp, 'w');
+fprintf(fid, 'Timestamp,p3_ForceX,p3_ForceY,p3_ForceZ,p3_MomentX,p3_MomentY,p3_MomentZ,p4_ForceX,p4_ForceY,p4_ForceZ,p4_MomentX,p4_MomentY,p4_MomentZ,comb_ForceZ\r\n');
+fprintf(fid, '0,1,2,400,3,4,5,6,7,500,8,9,10,900\r\n10,1,2,401,3,4,5,6,7,501,8,9,10,902\r\n');
+fclose(fid);
+sr = movetrics.readStudioCsv(sp);
+assert(isfield(sr.data, 'p3_ForceZ') && isfield(sr.data, 'p4_ForceZ') && sr.data.p4_ForceZ(2) == 501 && sr.rateHz == 1000);
+passed = passed + 1;
+
 % writeMot: the Python reference on the Studio start export (no gap). Rows must match within 1e-6.
 studio = fullfile(fixtures, 'studio-2026-10-14-start-channels.csv');
 s = movetrics.readStudioCsv(studio);
