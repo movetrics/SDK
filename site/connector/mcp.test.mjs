@@ -30,21 +30,68 @@ const rpc = async (method, params) => (await (await post({ jsonrpc: '2.0', id: 1
 const call = async (name, args) => (await rpc('tools/call', { name, arguments: args })).result;
 const ids = async (query) => (await call('search', { query })).structuredContent.results.map((r) => r.id);
 
-test('handshake, tools and protocol edges', async () => {
+const META = 'io.modelcontextprotocol/';
+const modern = async (method, params = {}, headers = {}, version = '2026-07-28') => {
+  const _meta = { [`${META}protocolVersion`]: version, [`${META}clientCapabilities`]: {} };
+  const res = await post(
+    { jsonrpc: '2.0', id: 1, method, params: { ...params, _meta } },
+    { 'Mcp-Protocol-Version': version, 'Mcp-Method': method, ...(params.name ? { 'Mcp-Name': params.name } : {}), ...headers },
+  );
+  return { status: res.status, ...(await res.json()) };
+};
+
+test('handshake generation: initialize, tools, notifications', async () => {
   const init = (await rpc('initialize', { protocolVersion: '2025-06-18' })).result;
   assert.equal(init.protocolVersion, '2025-06-18');
   assert.match(init.instructions, /Never write raw bytes/);
+  assert.ok(init.instructions.length < 2000, 'some clients cut longer instructions');
   assert.equal((await rpc('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion, '2025-11-25');
   const tools = (await rpc('tools/list')).result.tools;
   assert.deepEqual(tools.map((t) => t.name), ['search', 'fetch', 'list_pages']);
-  assert.ok(tools.every((t) => t.annotations.readOnlyHint));
+  assert.ok(tools.every((t) => t.annotations.readOnlyHint && t.outputSchema));
   assert.equal((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
+  assert.deepEqual((await rpc('resources/templates/list')).result.resourceTemplates, []);
+  assert.deepEqual((await rpc('ping')).result, {});
+});
+
+test('stateless generation: discover, headers, result fields', async () => {
+  const d = await modern('server/discover');
+  assert.equal(d.result.resultType, 'complete');
+  assert.ok(d.result.supportedVersions.includes('2026-07-28'));
+  assert.equal(d.result.cacheScope, 'public');
+  const found = await modern('tools/call', { name: 'search', arguments: { query: 'sample rate' } });
+  assert.ok(found.result.structuredContent.results.length);
+  assert.equal((await modern('nope')).status, 404);
+  assert.equal((await modern('tools/list', {}, { 'Mcp-Method': 'tools/call' })).error.code, -32020);
+  const old = await modern('tools/list', {}, {}, '2099-01-01');
+  assert.deepEqual([old.status, old.error.code], [400, -32022]);
+});
+
+test('bad requests are refused with a clear answer', async () => {
+  for (const body of [5, null, {}, 'x', []]) {
+    const res = await post(body);
+    assert.equal(res.status, 400, JSON.stringify(body));
+    assert.equal((await res.json()).error.code, -32600);
+  }
   assert.equal((await rpc('nope')).error.code, -32601);
   assert.equal((await rpc('tools/call', { name: 'delete_everything' })).error.code, -32602);
   assert.equal((await post(Array(21).fill({ jsonrpc: '2.0', id: 1, method: 'ping' }))).status, 400);
-  assert.equal((await onRequest({ request: new Request('https://example.test/mcp') })).status, 405);
   assert.equal((await post({ jsonrpc: '2.0', id: 1, method: 'ping', params: { x: 'x'.repeat(70_000) } })).status, 413);
+  for (const [name, args] of [['search', {}], ['search', { query: { a: 1 } }], ['fetch', { id: 7 }]]) {
+    const r = await call(name, args);
+    assert.equal(r.isError, true);
+    assert.match(r.content[0].text, /needs "(query|id)"/);
+  }
   assert.equal((await worker.fetch(new Request('https://example.test/other'))).status, 404);
+});
+
+test('a browser is shown how to connect', async () => {
+  const get = (headers) => onRequest({ request: new Request('https://example.test/mcp', { headers }) });
+  const page = await get({ Accept: 'text/html,*/*' });
+  assert.equal(page.status, 302);
+  assert.match(page.headers.get('Location'), /\/start\/build-with-ai\/#give-your-assistant-the-docs-optional$/);
+  assert.ok(split(published('start/build-with-ai.md')).some((s) => s.anchor === 'give-your-assistant-the-docs-optional'));
+  assert.equal((await get({})).status, 405);
 });
 
 test('list_pages holds every published page and repository file', async () => {
@@ -74,7 +121,21 @@ test('search finds the page that answers', async () => {
   await has('center of pressure', 'reference/19-vocabulary-and-units');
   await has('which axis is forward', 'concepts/units-and-axes');
   assert.deepEqual(await ids('the and of'), []);
-  assert.deepEqual(await ids('zzzqqqxxx'), []);
+  const empty = (await call('search', { query: 'zzzqqqxxx' })).structuredContent;
+  assert.deepEqual(empty.results, []);
+  assert.match(empty.note, /list_pages/);
+});
+
+// Questions in developers' own words, with the pages that answer them. A rewrite of the docs may move a few answers;
+// if more than two fall out of the first three, adjust connector/keywords.js or the list.
+test('developer questions find their page', async () => {
+  const questions = JSON.parse(readFileSync(at('questions.json'), 'utf8'));
+  const missed = [];
+  for (const [question, pages] of questions) {
+    const found = (await ids(question)).slice(0, 3).map((id) => id.split('#')[0]);
+    if (!found.some((id) => pages.includes(id))) missed.push(`${question}: ${found.join(', ')}`);
+  }
+  assert.ok(missed.length <= 2, missed.join('\n'));
 });
 
 test('every search result can be fetched', async () => {
@@ -129,6 +190,7 @@ test('an outage keeps the last good copy, and a first load that fails says so', 
 
 test('one caller cannot flood it', async () => {
   let last;
-  for (let i = 0; i < 121; i++) last = await post({ jsonrpc: '2.0', id: i, method: 'ping' }, { 'CF-Connecting-IP': '203.0.113.9' });
+  for (let i = 0; i < 1201; i++) last = await post({ jsonrpc: '2.0', id: i, method: 'ping' }, { 'CF-Connecting-IP': '203.0.113.9' });
   assert.equal(last.status, 429);
+  assert.equal(last.headers.get('Retry-After'), '60');
 });

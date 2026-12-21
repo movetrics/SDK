@@ -1,6 +1,6 @@
 // Movetrics developer docs MCP connector.
 //
-// A read-only, public Model Context Protocol server (Streamable HTTP, JSON responses, no sessions, no auth), so that
+// A read-only, public Model Context Protocol server (Streamable HTTP, JSON responses, no sessions, no sign-in), so that
 // a coding agent or an AI chat can search the docs and read the one section it needs instead of all 440 KB of them.
 // It reads what the site publishes (llms-full.txt and llms.txt, written by scripts/sync-docs.mjs) and a few files of
 // the public repository that the docs send a developer to (AGENTS.md, the client READMEs, the contracts), so it never
@@ -9,19 +9,44 @@
 // The same file runs as a Cloudflare Pages Function (site/functions/mcp.js -> /mcp) and inside a plain Worker
 // (../connector/worker.js). In a Pages project that also builds the site, the two text files come from its own
 // assets; anywhere else they come from the live site.
+//
+// It speaks both generations of the protocol on one address: the handshake versions (up to 2025-11-25) and the
+// stateless version 2026-07-28, where every request names its version in _meta and in the HTTP headers.
+// Nothing is logged or stored. Tests: `npm test`.
+
+import KEYWORDS from '../connector/keywords.js';
 
 const SITE = 'https://developers.movetrics.com';
 const REPO = 'https://github.com/movetrics/sdk/blob/main';
 const RAW = 'https://raw.githubusercontent.com/movetrics/sdk/main';
 
-const SERVER = { name: 'movetrics-developers', title: 'Movetrics developer docs', version: '1.0.0' };
-const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const RATE_LIMIT = 120; // requests per minute per IP and isolate; the content is public, this only stops floods
+const HOWTO = `${SITE}/start/build-with-ai/#give-your-assistant-the-docs-optional`;
+const SERVER = {
+  name: 'movetrics-developers',
+  title: 'Movetrics developer docs',
+  version: '1.0.0',
+  description: 'The documentation of the Movetrics force plate SDK.',
+  websiteUrl: SITE,
+  icons: [
+    { src: `${SITE}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+    { src: `${SITE}/apple-touch-icon.png`, mimeType: 'image/png', sizes: ['180x180'] },
+  ],
+};
+const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const MODERN = ['2026-07-28'];
+const VERSIONS = [...MODERN, ...LEGACY];
+const CAPABILITIES = { tools: {} };
+const LIST_TTL = 3600000; // clients may keep the tool list for an hour
+// Per IP address, minute and isolate; it only stops floods. It is high on purpose: everyone who uses Claude or ChatGPT
+// reaches us from the few addresses of Anthropic and OpenAI, so a low limit would lock out developers together.
+const RATE_LIMIT = 1200;
 const TTL_MS = 10 * 60 * 1000; // the site is rebuilt at most a few times a day
 const RETRY_MS = 60 * 1000; // after a failed or partial load
 const MAX_RESULTS = 8;
 const MAX_BODY = 64 * 1024; // a search or fetch call is a few hundred bytes
-const MAX_TERMS = 16; // bounds the work of one search
+const MAX_BATCH = 20;
+const MAX_QUERY = 300; // characters; longer queries add no meaning, only work
+const MAX_TERMS = 16;
 const MAX_PER_PAGE = 3; // so that one long chapter cannot fill the whole answer
 const VOCABULARY = 'reference/19-vocabulary-and-units';
 
@@ -47,47 +72,87 @@ const INSTRUCTIONS = `Documentation of the Movetrics SDK (developers.movetrics.c
 - Names and units: t in seconds (the FDT's own clock), fx fy fz in N, mx my mz in N·m, cop_x cop_y in m. Report missing samples as gaps; never fill them.
 - Answer from these pages and give the page URL. Keep their labels (measured, simulated, not yet measured); if the docs do not say something, say so instead of guessing.`;
 
-const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const str = (description) => ({ type: 'string', description });
+const strings = { type: 'array', items: { type: 'string' } };
 
 const TOOLS = [
   {
     name: 'search',
     title: 'Search the Movetrics developer docs',
     description:
-      'Search the Movetrics SDK documentation, section by section. Returns the best sections with id, title, URL and a snippet. Use a few English keywords, function names or command names, e.g. "set sample rate", "read_studio_c3d", "GET_SYNC_MODE", "stream frame layout". Then call fetch with an id.',
+      'Search the Movetrics SDK documentation, section by section. Returns the best sections, best first, with id, title, URL and a snippet. Use a short English question, keywords, or a function or command name, e.g. "set sample rate", "read_studio_c3d", "GET_SYNC_MODE", "stream frame layout". Then call fetch with an id.',
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string', description: 'Keywords, a function or command name, or a short question in English.' } },
+      properties: { query: str('A short question, keywords, or a function or command name, in English.') },
       required: ['query'],
     },
-    annotations: { ...READ_ONLY, title: 'Search the Movetrics developer docs' },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        results: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { id: str('Id for fetch: a page, a section of it (page#section) or a file.'), title: str('Page and section.'), url: str('Link to the section.'), text: str('Passage that matches.') },
+            required: ['id', 'title', 'url', 'text'],
+          },
+        },
+        note: str('Only when nothing was found: what to try next.'),
+      },
+      required: ['results'],
+    },
   },
   {
     name: 'fetch',
     title: 'Read a Movetrics developer docs page or section',
     description:
-      'Return the text (Markdown or JSON) of one documentation page, one section of it, or one repository file. The id comes from search or list_pages, e.g. "start/python", "reference/04-host-commands", "reference/05-measurement-stream#…", "AGENTS.md", "python/README.md"; a developers.movetrics.com or github.com/movetrics/sdk URL also works.',
+      'Return the text (Markdown or JSON) of one documentation page, one section of it, or one repository file. The id comes from search or list_pages, e.g. "start/python", "reference/04-host-commands", "reference/19-vocabulary-and-units#5-gaps", "AGENTS.md", "python/README.md"; a developers.movetrics.com or github.com/movetrics/sdk URL also works.',
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'Page, section or file id, or its URL.' } },
+      properties: { id: str('Page, section or file id, or its URL.') },
       required: ['id'],
     },
-    annotations: { ...READ_ONLY, title: 'Read a Movetrics developer docs page or section' },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: str('Id of what is returned.'),
+        title: str('Title.'),
+        url: str('Link to it.'),
+        text: str('Markdown or JSON.'),
+        metadata: { type: 'object', properties: { page: str('Page or file id.'), group: str('Group of the documentation.'), sections: { ...strings, description: 'Ids of the sections below what is returned.' } } },
+      },
+      required: ['id', 'title', 'url', 'text'],
+    },
   },
   {
     name: 'list_pages',
     title: 'List all Movetrics developer docs pages',
-    description: 'List every documentation page and repository file, with id, title and what it is for.',
+    description: 'List every documentation page and repository file, with id, title and what it is for. For an overview; to answer a question, search is faster.',
     inputSchema: { type: 'object', properties: {} },
-    annotations: { ...READ_ONLY, title: 'List all Movetrics developer docs pages' },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        site: str('Address of the documentation.'),
+        groups: {
+          type: 'object',
+          description: 'Group name to its pages.',
+          additionalProperties: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' } }, required: ['id', 'title'] } },
+        },
+      },
+      required: ['site', 'groups'],
+    },
   },
-];
+].map((t) => ({ ...t, annotations: { title: t.title, ...READ_ONLY } }));
 
+// Any website may call this server: it is public, read-only, and has no sign-in or cookies to protect. That is also
+// why every Origin is accepted; the protocol's Origin check guards private and local servers.
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID',
-  'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version',
+  'Access-Control-Allow-Headers':
+    'Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID',
+  'Access-Control-Expose-Headers': 'Mcp-Protocol-Version, Retry-After',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -95,98 +160,169 @@ const hits = new Map();
 
 export async function onRequest({ request, env }) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-  if (request.method === 'GET') {
-    return new Response(
-      `Movetrics developer docs MCP server. Add this URL as a connector in your AI assistant: ${new URL('/mcp', request.url).href}\nDocs: ${SITE}/\n`,
-      { status: 405, headers: { ...CORS, Allow: 'POST, OPTIONS', 'Content-Type': 'text/plain; charset=utf-8' } },
-    );
-  }
+  if (request.method === 'GET' || request.method === 'HEAD') return visitor(request);
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...CORS, Allow: 'POST, GET, OPTIONS' } });
 
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (tooMany(request)) return json(failure(null, -32000, 'Too many requests. Try again in a minute.'), 429, { 'Retry-After': '60' });
+
+  if (Number(request.headers.get('Content-Length')) > MAX_BODY) return json(failure(null, -32600, 'Request too large.'), 413);
+  const raw = await request.text();
+  if (raw.length > MAX_BODY) return json(failure(null, -32600, 'Request too large.'), 413);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json(failure(null, -32700, 'Parse error: the body is not valid JSON.'), 400);
+  }
+
+  if (Array.isArray(body)) {
+    // Batches exist only in protocol 2025-03-26.
+    if (!body.length || body.length > MAX_BATCH) return json(failure(null, -32600, `Invalid request: a batch holds 1 to ${MAX_BATCH} messages.`), 400);
+    const replies = [];
+    for (const msg of body) {
+      const r = await answer(msg, request, env);
+      if (r.reply) replies.push(r.reply);
+    }
+    return replies.length ? json(replies) : accepted();
+  }
+  const { reply, status } = await answer(body, request, env);
+  return reply ? json(reply, status) : accepted();
+}
+
+// Someone opened the connector address in a browser: show them how to connect it. Clients get the plain 405.
+function visitor(request) {
+  if ((request.headers.get('Accept') || '').includes('text/html')) {
+    return new Response(null, { status: 302, headers: { ...CORS, Location: HOWTO, Vary: 'Accept', 'Cache-Control': 'no-store' } });
+  }
+  return new Response(`Movetrics developer docs MCP server. Add this address to your AI assistant: ${new URL('/mcp', request.url).href}\nHow to: ${HOWTO}\n`, {
+    status: 405,
+    headers: { ...CORS, Allow: 'POST, OPTIONS', 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
+
+function tooMany(request) {
   const minute = Math.floor(Date.now() / 60000);
-  const key = `${ip}:${minute}`;
+  const key = `${request.headers.get('CF-Connecting-IP') || 'unknown'}:${minute}`;
   const n = (hits.get(key) || 0) + 1;
   hits.set(key, n);
   if (hits.size > 5000) for (const k of hits.keys()) if (!k.endsWith(`:${minute}`)) hits.delete(k);
-  if (n > RATE_LIMIT) return json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many requests; try again in a minute.' } }, 429);
+  return n > RATE_LIMIT;
+}
 
-  let body;
+const accepted = () => new Response(null, { status: 202, headers: CORS });
+const failure = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } });
+const json = (obj, status = 200, headers = {}) =>
+  new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
+
+const META = 'io.modelcontextprotocol/';
+const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+// One message in, { reply, status } out; no reply for notifications.
+async function answer(msg, request, env) {
+  if (!isObject(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
+    const id = isObject(msg) && ['string', 'number'].includes(typeof msg.id) ? msg.id : null;
+    return { reply: failure(id, -32600, 'Invalid request: expected one JSON-RPC 2.0 message.'), status: 400 };
+  }
+  if (!('id' in msg)) return {}; // notifications/initialized, notifications/cancelled, ...
+
+  const { id, method } = msg;
+  const params = isObject(msg.params) ? msg.params : {};
+  const meta = isObject(params._meta) ? params._meta : {};
+  const header = request.headers.get('Mcp-Protocol-Version');
+  const version = meta[`${META}protocolVersion`];
+
+  // A client of the handshake generation opens with initialize, whatever version it hopes for.
+  if (method === 'initialize') {
+    const protocolVersion = LEGACY.includes(params.protocolVersion) ? params.protocolVersion : LEGACY[0];
+    return { reply: { jsonrpc: '2.0', id, result: { protocolVersion, capabilities: CAPABILITIES, serverInfo: SERVER, instructions: INSTRUCTIONS } } };
+  }
+
+  const asked = version ?? header;
+  if (asked != null && !VERSIONS.includes(asked)) {
+    return { reply: failure(id, -32022, 'Unsupported protocol version', { supported: VERSIONS, requested: String(asked) }), status: 400 };
+  }
+  const modern = version !== undefined || MODERN.includes(header);
+  if (modern) {
+    const problem = checkModern(method, params, meta, request);
+    if (problem) return { reply: failure(id, ...problem), status: 400 };
+  }
+
+  const r = await run(method, params, request, env, modern);
+  if (r.error) return { reply: failure(id, ...r.error), status: modern && r.error[0] === -32601 ? 404 : 200 };
+  const result = modern
+    ? { resultType: 'complete', ...r.result, ...(r.cacheable ? { ttlMs: LIST_TTL, cacheScope: 'public' } : {}), _meta: { [`${META}serverInfo`]: SERVER } }
+    : r.result;
+  return { reply: { jsonrpc: '2.0', id, result } };
+}
+
+// Protocol 2026-07-28: the headers must be there and say the same as the body.
+function checkModern(method, params, meta, request) {
+  const expected = { 'Mcp-Protocol-Version': meta[`${META}protocolVersion`], 'Mcp-Method': method };
+  if (method === 'tools/call') expected['Mcp-Name'] = params.name;
+  if (typeof expected['Mcp-Protocol-Version'] !== 'string') return [-32602, `Invalid params: _meta["${META}protocolVersion"] is required.`];
+  if (!isObject(meta[`${META}clientCapabilities`])) return [-32602, `Invalid params: _meta["${META}clientCapabilities"] is required.`];
+  for (const [name, value] of Object.entries(expected)) {
+    const got = request.headers.get(name);
+    if (got === null) return [-32020, `Header mismatch: the ${name} header is missing.`];
+    if (decodeHeader(got) !== value) return [-32020, `Header mismatch: ${name} does not match the request body.`];
+  }
+  return null;
+}
+
+function decodeHeader(value) {
+  const m = value.match(/^=\?base64\?(.*)\?=$/);
+  if (!m) return value;
   try {
-    const raw = await request.text();
-    if (raw.length > MAX_BODY) return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } }, 413);
-    body = JSON.parse(raw);
+    return new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)));
   } catch {
-    return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400);
+    return null;
   }
-
-  const batch = Array.isArray(body);
-  if (batch && (!body.length || body.length > 20)) {
-    return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request: a batch holds 1 to 20 messages' } }, 400);
-  }
-  const replies = [];
-  for (const msg of batch ? body : [body]) {
-    const reply = await handle(msg, request, env);
-    if (reply) replies.push(reply);
-  }
-  if (!replies.length) return new Response(null, { status: 202, headers: CORS });
-  return json(batch ? replies : replies[0]);
 }
 
-function json(obj, status = 200) {
-  return new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
-
-async function handle(msg, request, env) {
-  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
-    return msg && 'id' in msg ? { jsonrpc: '2.0', id: msg.id ?? null, error: { code: -32600, message: 'Invalid request' } } : null;
-  }
-  const isNotification = !('id' in msg);
-  const ok = (result) => (isNotification ? null : { jsonrpc: '2.0', id: msg.id, result });
-  const fail = (code, message) => (isNotification ? null : { jsonrpc: '2.0', id: msg.id, error: { code, message } });
-  const toolError = (text) => ok({ isError: true, content: [{ type: 'text', text }] });
-
-  switch (msg.method) {
-    case 'initialize': {
-      const asked = msg.params?.protocolVersion;
-      return ok({
-        protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: SERVER,
-        instructions: INSTRUCTIONS,
-      });
-    }
-    case 'ping':
-      return ok({});
+async function run(method, params, request, env, modern) {
+  switch (method) {
+    case 'server/discover':
+      return { cacheable: true, result: { supportedVersions: VERSIONS, capabilities: CAPABILITIES, instructions: INSTRUCTIONS } };
     case 'tools/list':
-      return ok({ tools: TOOLS });
-    case 'tools/call': {
-      const name = msg.params?.name;
-      const args = msg.params?.arguments || {};
-      if (!TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool: ${name}`);
-      let index;
-      try {
-        index = await load(request, env);
-      } catch (e) {
-        return toolError(`The documentation could not be loaded (${e.message}). Read ${SITE}/llms.txt instead.`);
-      }
-      if (name === 'search') return ok(result(search(index, String(args.query || '').slice(0, 500))));
-      if (name === 'list_pages') return ok(result(list(index)));
-      const found = fetchDoc(index, String(args.id || '').slice(0, 500));
-      return found.error ? toolError(found.error) : ok(result(found.doc));
-    }
+      return { cacheable: true, result: { tools: TOOLS } };
+    case 'tools/call':
+      return callTool(params, request, env);
+    // Not offered, but some clients ask anyway and show an error if the answer is one.
     case 'resources/list':
-      return ok({ resources: [] });
+      return { cacheable: true, result: { resources: [] } };
+    case 'resources/templates/list':
+      return { cacheable: true, result: { resourceTemplates: [] } };
     case 'prompts/list':
-      return ok({ prompts: [] });
-    default:
-      if (isNotification) return null; // notifications/initialized, notifications/cancelled, ...
-      return fail(-32601, `Method not found: ${msg.method}`);
+      return { cacheable: true, result: { prompts: [] } };
+    case 'ping':
+      if (!modern) return { result: {} };
   }
+  return { error: [-32601, `Method not found: ${method}`] };
 }
 
-function result(obj) {
-  return { content: [{ type: 'text', text: JSON.stringify(obj) }], structuredContent: obj };
+const done = (obj) => ({ result: { content: [{ type: 'text', text: JSON.stringify(obj) }], structuredContent: obj } });
+// Tool errors are written for the assistant: what went wrong and what to do instead.
+const toolError = (text) => ({ result: { isError: true, content: [{ type: 'text', text }] } });
+
+async function callTool({ name, arguments: given }, request, env) {
+  if (!TOOLS.some((t) => t.name === name)) return { error: [-32602, `Unknown tool: ${name}. Tools: ${TOOLS.map((t) => t.name).join(', ')}.`] };
+  const args = isObject(given) ? given : {};
+  if (name === 'search' && (typeof args.query !== 'string' || !args.query.trim())) return toolError('search needs "query": a short question, keywords or a function name.');
+  if (name === 'fetch' && (typeof args.id !== 'string' || !args.id.trim())) return toolError('fetch needs "id": an id from search or list_pages, or a documentation URL.');
+
+  let index;
+  try {
+    index = await load(request, env);
+  } catch {
+    return toolError(`The documentation cannot be read right now. Try once more; if it fails again, read ${SITE}/llms.txt.`);
+  }
+  if (name === 'list_pages') return done(list(index));
+  if (name === 'search') {
+    const results = search(index, args.query.slice(0, MAX_QUERY));
+    return done(results.length ? { results } : { results, note: 'Nothing matches. Try other English words or a function or command name, or list_pages for the topics.' });
+  }
+  const found = fetchDoc(index, args.id.slice(0, 500));
+  return found.error ? toolError(found.error) : done(found.doc);
 }
 
 // ---- Loading and indexing --------------------------------------------------------------------------------------
@@ -304,7 +440,7 @@ async function build(request, env) {
       const body = doc.text.slice(s.start, starts[i + 1]?.start ?? doc.text.length);
       // The page's own first section also answers for what the page says it is about.
       const head = (s.anchor ? s.heading : doc.description).toLowerCase();
-      sections.push({ doc, anchor: s.anchor, heading: s.heading, body, low: body.toLowerCase(), head, title: doc.title.toLowerCase() });
+      sections.push({ doc, anchor: s.anchor, heading: s.heading, body, low: body.toLowerCase(), head, title: doc.title.toLowerCase(), asked: KEYWORDS[doc.id] || '' });
     });
   }
   const avg = sections.reduce((sum, s) => sum + s.low.length, 0) / sections.length;
@@ -348,61 +484,112 @@ export function split(text) {
 // ---- Search ----------------------------------------------------------------------------------------------------
 
 const STOP = new Set(
-  'the a an and or of to in on for from is are be with my i me how what why when where which do does can it this that not at by as your you we convention conventions'.split(' '),
+  'the a an and or of to in on for from is are be been was with without my i me how what why when where which who do does did can could should would will may it its this that these those not at by as your you we our they them their there here have has had get got need needs want use using used some any many much yet still also just into about than then if so no yes one way work works convention conventions don t s re ve ll'.split(' '),
 );
 
 export function terms(query) {
-  const words = query.toLowerCase().split(/[^a-z0-9_µ.]+/).map((w) => w.replace(/^[._]+|[._]+$/g, '')).filter((w) => w.length > 1 && !STOP.has(w));
+  const words = query.toLowerCase().split(/[^a-z0-9_µ.+]+/).map((w) => w.replace(/^[._]+|[._]+$/g, '')).filter((w) => w.length > 1 && !STOP.has(w));
   const out = new Map(words.map((w) => [w, 1]));
   // "set_rate" or "movetrics.Fdt" also count, at less weight, by their parts.
   for (const w of words) for (const part of w.split(/[._]/)) if (part !== w && part.length > 1 && !STOP.has(part) && !out.has(part)) out.set(part, 0.3);
   return [...out];
 }
 
+// Cuts English endings, so that a question's "tested", "samples" or "synchronising" finds "test", "sample" and
+// "synchronise". Names with digits or underscores stay as they are.
+function stem(w) {
+  if (w.length < 5 || /[0-9_.+]/.test(w)) return w;
+  const s = w.replace(/(ations?|ated|ating|ates?|ises?|ised|ising|izes?|ized|izing|ings?|ed|ies|es|s|e)$/, '');
+  return s.length >= 4 ? s : w;
+}
+
 const isWord = (c) => c !== undefined && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
 
 // The same thing under another name: the docs write British English, and both the short and the long form.
-const ALIAS = { cop: 'centre of pressure', center: 'centre', axis: 'axes', axes: 'axis', ble: 'bluetooth', bluetooth: 'ble', mocap: 'motion capture', lsl: 'lab streaming layer' };
+const ALIAS = {
+  cop: ['centre of pressure'], center: ['centre'], axis: ['axes'], axes: ['axis'], ble: ['bluetooth'], bluetooth: ['ble'],
+  mocap: ['motion capture'], lsl: ['lab streaming layer'], frequency: ['rate'], tare: ['zero'], volts: ['volt'], javascript: ['typescript'],
+};
 
-// Occurrences of a word that start at a word boundary. Short words ("fz", "sign") must end there too, or with a
-// plural s, so that "sign" does not count "signal".
-function count(hay, word) {
+// Occurrences of a word that start at a word boundary. A short whole word ("fz", "sign") must end there too, or with a
+// plural s, so that "sign" does not count "signal"; a stem or a long word may continue.
+function count(hay, word, open) {
   let n = 0;
   for (let at = hay.indexOf(word); at >= 0 && n < 50; at = hay.indexOf(word, at + word.length)) {
     if (isWord(hay[at - 1])) continue;
     const next = hay[at + word.length];
-    if (word.length > 4 || !isWord(next) || (next === 's' && word.length > 2 && !isWord(hay[at + word.length + 1]))) n++;
+    if (open || !isWord(next) || (next === 's' && word.length > 2 && !isWord(hay[at + word.length + 1]))) n++;
   }
   return n;
 }
 
-const countAll = (hay, word) => count(hay, word) + (ALIAS[word] ? count(hay, ALIAS[word]) : 0);
+// A query word as search counts it: its stem, and what else means the same.
+function forms(word) {
+  const s = stem(word);
+  return [[s, s.length >= 5 || s !== word], ...(ALIAS[word] || []).map((a) => [a, a.length >= 5])];
+}
 
-// "rates" should find "rate": drop a plural s from longer words.
-const stem = (w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const countAll = (hay, list) => list.reduce((n, [w, open]) => n + count(hay, w, open), 0);
+
+// Is b one typing mistake from a (two for long words)? Damerau-Levenshtein, given up as soon as it exceeds max.
+function near(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev2 = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      row.push(v);
+      best = Math.min(best, v);
+    }
+    if (best > max) return false;
+    prev2 = prev;
+    prev = row;
+  }
+  return prev[b.length] <= max;
+}
+
+// A word the documentation does not hold at all is probably mistyped: look for the closest ones. The list of words is
+// made only when this is first needed.
+function corrections(index, word) {
+  if (word.length < 5 || /[0-9_.]/.test(word)) return [];
+  index.words ||= [...new Set(index.sections.flatMap((s) => s.low.match(/[a-z]{4,}/g) || []))];
+  const max = word.length >= 8 ? 2 : 1;
+  return index.words.filter((w) => w[0] === word[0] && near(word, w, max)).slice(0, 3);
+}
 
 function search(index, query) {
-  const q = terms(query).slice(0, MAX_TERMS).map(([w, weight]) => [stem(w), weight]);
-  if (!q.length) return { results: [] };
+  const q = terms(query).slice(0, MAX_TERMS).map(([word, weight]) => {
+    let list = forms(word);
+    if (!index.sections.some((s) => countAll(s.low, list) || countAll(s.asked, list))) list = corrections(index, word).flatMap(forms);
+    return { list, weight };
+  }).filter((t) => t.list.length);
+  if (!q.length) return [];
   const N = index.sections.length;
-  const tf = q.map(([w]) => index.sections.map((s) => countAll(s.low, w)));
+  const tf = q.map((t) => index.sections.map((s) => countAll(s.low, t.list)));
   const idf = tf.map((column) => {
     const df = column.filter(Boolean).length;
     return Math.log(1 + (N - df + 0.5) / (df + 0.5));
   });
-  const total = q.reduce((sum, [, weight]) => sum + weight, 0);
+  const total = q.reduce((sum, t) => sum + t.weight, 0);
   const scored = [];
   index.sections.forEach((s, i) => {
     let score = 0;
     let covered = 0;
-    q.forEach(([w, weight], j) => {
+    q.forEach((t, j) => {
       const n = tf[j][i];
-      const inHead = countAll(s.head, w) > 0;
-      const inTitle = countAll(s.title, w) > 0;
-      if (n) score += weight * idf[j] * ((n * 2.2) / (n + 1.2 * (0.25 + (0.75 * s.low.length) / index.avg)));
-      if (inHead) score += weight * 2 * idf[j];
-      if (inTitle) score += weight * (s.anchor ? 0.8 : 2) * idf[j];
-      if (n || inTitle) covered += weight;
+      const inHead = countAll(s.head, t.list) > 0;
+      const inTitle = countAll(s.title, t.list) > 0;
+      const asked = countAll(s.asked, t.list) > 0;
+      if (n) score += t.weight * idf[j] * ((n * 2.2) / (n + 1.2 * (0.25 + (0.75 * s.low.length) / index.avg)));
+      if (inHead) score += t.weight * 2 * idf[j];
+      if (inTitle) score += t.weight * (s.anchor ? 0.8 : 2) * idf[j];
+      // What developers call this page's subject counts for the whole page, most for its beginning.
+      if (asked) score += t.weight * (s.anchor ? 1 : 2.5) * idf[j];
+      if (n || inTitle || asked) covered += t.weight;
     });
     // A section that answers all of the question beats one that repeats a single word of it.
     if (score > 0) scored.push([score * (0.3 + (covered / total) ** 2) * s.doc.weight, s]);
@@ -418,21 +605,20 @@ function search(index, query) {
     top.push(s);
     if (top.length === MAX_RESULTS) break;
   }
-  return {
-    results: top.map((s) => ({
-      id: s.anchor ? `${s.doc.id}#${s.anchor}` : s.doc.id,
-      title: s.heading ? `${s.doc.title}: ${s.heading}` : s.doc.title,
-      url: s.anchor ? `${s.doc.url}#${s.anchor}` : s.doc.url,
-      text: snippet(s, q),
-    })),
-  };
+  const words = q.map((t) => t.list[0][0]);
+  return top.map((s) => ({
+    id: s.anchor ? `${s.doc.id}#${s.anchor}` : s.doc.id,
+    title: s.heading ? `${s.doc.title}: ${s.heading}` : s.doc.title,
+    url: s.anchor ? `${s.doc.url}#${s.anchor}` : s.doc.url,
+    text: snippet(s, words),
+  }));
 }
 
-function snippet(s, q) {
+function snippet(s, words) {
   let at = -1;
   // Show the text around the first hit below the heading line.
   const from = s.heading ? s.low.indexOf('\n') + 1 : 0;
-  for (const [w] of q) {
+  for (const w of words) {
     at = s.low.indexOf(w, from);
     if (at >= 0) break;
   }
