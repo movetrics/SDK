@@ -9,6 +9,8 @@ Facts that hold on every page:
 - Build against the simulator first: `movetrics-fdt simulate --tcp 7800 --signal cmj`.
 - The clients send eight commands only. Never write raw bytes to an FDT: other command codes can destroy its calibration.
 
+MCP connector to search and read these pages section by section: https://developers.movetrics.com/mcp
+
 Every page below is plain Markdown. Read AGENTS.md first when you are going to write code. [llms-full.txt](https://developers.movetrics.com/llms-full.txt) holds all pages in one file (large: prefer single pages).
 
 ## Start

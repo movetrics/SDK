@@ -1,0 +1,3 @@
+# The pages.dev address of the Cloudflare project serves the same pages; only developers.movetrics.com is for search engines.
+https://movetrics-developers.pages.dev/*
+  X-Robots-Tag: noindex

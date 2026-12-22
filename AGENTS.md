@@ -176,3 +176,5 @@ Do not write "validated", "certified", "clinically accurate" or "research grade"
 | Which firmware does what | `contracts/firmware-capabilities.v1.json`, `COMPATIBILITY.md` |
 | Cloud API | `contracts/movetrics-public-api-v1.json` (OpenAPI), `python/movetrics_fdt/cloud.py` |
 | What has been tested | `CONFORMANCE.md`, `site/src/content/docs/concepts/tested.md` |
+
+Working without a copy of the repository? The MCP connector `https://developers.movetrics.com/mcp` searches these documents and returns one section at a time.

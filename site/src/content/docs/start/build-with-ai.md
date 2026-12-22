@@ -13,6 +13,14 @@ Describe what you want in plain words, paste one prompt into an AI coding assist
 
 The SDK is written so that an assistant can build a complete application from it. The repository has an [AGENTS.md](https://github.com/movetrics/sdk/blob/main/AGENTS.md) file that gives the assistant the whole picture (the plates, the FDT, Movetrics Studio, the Movetrics Cloud), which part of the SDK fits which goal, and the rules that keep the data right and the hardware safe.
 
+## Give your assistant the docs (optional)
+
+The documentation is also an MCP connector: your assistant searches it and reads only the section it needs, instead of loading whole pages. MCP (Model Context Protocol) is a standard way for AI assistants to use outside services. The connector is public, needs no account and only reads.
+
+- **Claude Code:** run `claude mcp add --transport http movetrics-docs https://developers.movetrics.com/mcp`
+- **Cursor and other editors:** add an MCP server with the address `https://developers.movetrics.com/mcp`
+- **Claude or ChatGPT in the browser or app:** add the same address as a custom connector (in ChatGPT: developer mode connectors)
+
 ## 1. Paste the prompt
 
 Copy this into your assistant and replace the text in square brackets with your goal in plain words.

@@ -7,7 +7,7 @@ Ask questions about your recordings and results in plain language. An AI assista
 
 The connection **only reads** unless you allow changes when you connect. Then, if your role is owner, administrator or practitioner, the assistant can also rename a recording, set its athlete, add a note, move it to the trash and bring it back, and save report templates. Every change can be undone in Account, under Connect other apps, and the trash keeps a recording for 30 days. The connection uses an MCP connector: MCP (Model Context Protocol) is a standard way for AI assistants to use outside services.
 
-**You need:** a Movetrics Cloud account, and Claude or ChatGPT with custom connectors (in ChatGPT: developer mode connectors). To build your own program instead, see [Build with an AI assistant](../build-with-ai/).
+**You need:** a Movetrics Cloud account, and Claude or ChatGPT with custom connectors (in ChatGPT: developer mode connectors). To build your own program instead, see [Build with an AI assistant](../build-with-ai/); there, a second connector (`https://developers.movetrics.com/mcp`) lets the assistant search these docs.
 
 ## Connect
 
