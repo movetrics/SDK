@@ -79,7 +79,7 @@ These lines are a map, not the reference. Before you rely on a signature, check 
 
 ## 4. Invariants you must keep
 
-1. **Units and names are fixed**: `t` in s, forces in N, moments in N·m, CoP in m, in the plate frame (the plate's own axes) with the signs Movetrics Studio uses. Never invent other names (`Fz`, `force_z`, `COP_X`) in data you hand on. If the user's tool needs different ones, convert only where your program hands the data to that tool.
+1. **Units and names are fixed**: `t` in s, forces in N, moments in N·m, CoP in m, in the plate frame (the plate's own axes) with the signs Movetrics Studio uses. Never invent other names (`Fz`, `force_z`, `COP_X`) in data you hand on. If the user's tool needs different ones, convert only where your program hands the data to that tool. The rule r × F for moments does not hold in these signs (`fy` and `mx` are flipped, `mz` is not): add two plates up with `combine`, and take the twist of a foot from the firmware, section 3.
 2. **Time is the FDT's clock** (`t`, from the frame stamp), not the host's clock. Never timestamp samples with `time.time()` or `Date.now()`.
 3. **Gaps are data.** A `Gap` means samples are missing. Do not interpolate across a gap unless the user asks, and if you do, say so in the output. The file writers do not hide gaps: by default `write_c3d` and `write_mot` refuse a recording with gaps, `write_c3d(..., gaps="refuse"|"split")` can split the recording at the gaps instead, and `write_csv` lists the gaps in its JSON file.
 4. **CoP is empty below 50 N** of vertical force: `cop_x` and `cop_y` are `NaN` in every client. Empty is not zero, because zero is a real position on the plate.
@@ -122,8 +122,8 @@ To find out whether the user's FDT has them, call `get_sync_mode()`. It returns 
 ## 7. Files
 
 - **CSV** (`write_csv`): one row per sample time, with the columns from `wide_columns()`, plus `name.csv.json` beside it with the units, gaps, events and source. Keep the JSON file with the CSV.
-- **C3D** (`write_c3d`): force platform type 2, moments moved to the plate surface, ORIGIN (0, 0, 0), units N·mm, as Visual3D, OpenSim (ezc3d) and Mokka expect. Read back with ezc3d, the CoP lands within 0.3 mm rms of Studio's CSV (measured).
-- **OpenSim .mot** (`write_mot`): the forces on the plates as OpenSim "external loads", in OpenSim's axes (y up). In OpenSim's ExternalLoads file, say which body each plate acts on.
+- **C3D** (`write_c3d`): force platform type 2, the force of the floor on the person (Fz negative under load), moments moved to the plate surface, ORIGIN (0, 0, 0), units N·mm, as Visual3D, OpenSim (ezc3d) and Mokka expect. Read back with ezc3d, the CoP lands within 0.3 mm rms of Studio's CSV (measured).
+- **OpenSim .mot** (`write_mot`): the forces on the plates as OpenSim "external loads", in OpenSim's axes (y up): the force of the floor on the person, the opposite of `fx`, `fy` in the CSV. In OpenSim's ExternalLoads file, say which body each plate acts on.
 - **A camera system's C3D with the plates added** (`movetrics-fdt merge-c3d`):
   - The camera's markers stay unchanged. Each plate is added as a TYPE-2 force platform, placed from corner markers.
   - The camera and FDT clocks are lined up by SYNC IN edges, rod taps (tapping the plate with a marked rod) or XINGYING's trigger.

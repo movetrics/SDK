@@ -12,7 +12,7 @@ sample in a Studio export) and reports every hole in the stream instead of hidin
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -161,26 +161,33 @@ def wide_columns(plates: Iterable[int] = (1, 2), *, combined: bool = True) -> li
     return names
 
 
-def combine(samples: dict[int, Sample], *, cop_min_fz_n: float = COP_MIN_FZ_N) -> dict[str, float]:
-    """Sum of the plates of one instant in the pair frame (Studio's comb_ columns): forces add, moments move to the
-    pair origin, CoP from the combined wrench.
+def combine(samples: dict[int, Sample], *, cop_min_fz_n: float = COP_MIN_FZ_N,
+            centres_m: Mapping[int, tuple[float, float]] | None = None) -> dict[str, float]:
+    """The plates of one instant as one plate in the pair frame (the comb_ columns): forces add, moments move to the
+    pair origin, CoP from the combined wrench. mz counts clockwise seen from above, like a plate's own; it differs
+    from Studio's comb_MomentZ, which counts the lever of fy the other way round (docs/19 section 3).
 
-    Only plates 1 and 2 have a place in the pair frame. A plate 3 or 4 (four-platform firmware, 1.2.8.24 to
-    1.2.8.27) sits wherever the lab put it, so it raises ValueError instead of being summed as if it stood at the
-    pair origin; give such plates a layout and combine them yourself."""
-    outside = sorted(plate for plate in samples if plate not in PAIR_CENTRE_X_M)
+    centres_m gives the middle of each plate as (x to the right, y to the back) in m from the origin you want. All
+    plates must lie the same way round (write_csv turns a turned plate back first). Without it, only plates 1 and 2 have
+    a place: an F1-3D pair side by side, 0.35 m from middle to middle. An F1-3D S pair stands closer, and a plate 3 or 4
+    wherever the lab put it, so any other plate raises ValueError instead of being summed as if it stood at the origin."""
+    centres = {plate: (x, 0.0) for plate, x in PAIR_CENTRE_X_M.items()} if centres_m is None else centres_m
+    outside = sorted(plate for plate in samples if plate not in centres)
     if outside:
-        raise ValueError(f"combine() covers plates 1 and 2 (Studio's comb_ frame), got plate(s) {outside}")
+        raise ValueError(f"combine() has no place for plate(s) {outside}; give centres_m (without it only plates 1 and 2 "
+                         "of Studio's comb_ frame are known)")
     fx = sum(s.fx for s in samples.values())
     fy = sum(s.fy for s in samples.values())
     fz = sum(s.fz for s in samples.values())
     mx = my = mz = 0.0
     for plate, s in samples.items():
-        cx = PAIR_CENTRE_X_M[plate]
-        # Moment about the pair origin: M + r x F with r = (cx, 0, 0) from the pair origin to the plate centre.
-        mx += s.mx
+        cx, cy = centres[plate]
+        # Moment about the origin: M + r x F with r = (cx, cy, 0) from the origin to the plate centre. That rule holds in
+        # the FDT's own signs, where its z part is Mz + cx * Fy - cy * Fx. The vocabulary turns fy and mx but not mz, as
+        # Studio's files do, so here the levers of fy and fz count the other way: up to 23 Dec 2026 cx * fy was added.
+        mx += s.mx - cy * s.fz
         my += s.my - cx * s.fz
-        mz += s.mz + cx * s.fy
+        mz += s.mz - cx * s.fy - cy * s.fx
     # The combined CoP follows from the combined wrench like a plate's, so a lightly loaded plate still counts.
     cop_x, cop_y = plate_cop(fx, fy, fz, mx, my, cop_min_fz_n)
     return {"fx": fx, "fy": fy, "fz": fz, "mx": mx, "my": my, "mz": mz, "cop_x": cop_x, "cop_y": cop_y}

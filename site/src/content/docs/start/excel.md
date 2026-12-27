@@ -38,7 +38,7 @@ The API returns long lists one page at a time. A JSON answer says where the next
 
 | Path | Formats | Paging | What |
 |---|---|---|---|
-| `/results` | JSON, CSV (`?format=csv`) | `limit` (recordings per page, max 100), `cursor` / `next_cursor` (JSON) | One row per result: recording, time, athlete code, movement, metric, value, unit, method and version |
+| `/results` | JSON, CSV (`?format=csv`) | `limit` (recordings per page, max 100), `cursor` / `next_cursor` (JSON) | One row per result: recording, time, athlete code, movement, metric, value, unit, method and version, and `origin`: `movetrics_engine` (computed from the recording) or `movetrics_capture` (measured at the plates by a guided test in Movetrics Capture) |
 | `/recordings` | JSON | `limit` (max 100), `cursor` / `next_cursor` | Recordings, newest first, each with its results |
 | `/recordings/{recording_id}` | JSON | none | One recording, with its samples summary |
 | `/recordings/{recording_id}/samples` | JSON, CSV (`?format=csv`) | `start` / `next_start` (JSON), at most 100,000 samples a page | The stored samples of one recording, unfiltered |

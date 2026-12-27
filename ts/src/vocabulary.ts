@@ -216,7 +216,7 @@ export class SampleConverter {
   }
 }
 
-// The combined wrench of the plates of one instant in the pair frame (Studio's comb_ columns).
+// The combined wrench of the plates of one instant in the pair frame (the comb_ columns).
 export interface CombinedWrench {
   readonly fx: number;
   readonly fy: number;
@@ -228,17 +228,27 @@ export interface CombinedWrench {
   readonly cop_y: number;
 }
 
-// Sum of the plates of one instant in the pair frame: forces add, moments move to the pair origin
-// (M + r x F with r = (cx, 0, 0), cx = -0.175 m for plate 1 and +0.175 m for plate 2). The combined CoP
+// The plates of one instant as one plate in the pair frame: forces add, moments move to the pair origin
+// (M + r x F with r = (cx, cy, 0)). The combined CoP
 // follows from the combined wrench like a plate's, so a lightly loaded plate still counts.
-// Measured against the 14 Oct 2026 export: comb_ moments within 0.004 N*m rms (docs/19 section 3).
-// Only plates 1 and 2 have a place in the pair frame. A plate 3 or 4 (four-platform firmware,
-// 1.2.8.24 to 1.2.8.27) sits wherever the lab put it, so it throws a RangeError instead of being
-// summed as if it stood at the pair origin.
-export function combine(samples: ReadonlyMap<number, Sample>, copMinFzN: number = COP_MIN_FZ_N): CombinedWrench {
-  const outside = [...samples.keys()].filter((plate) => PAIR_CENTRE_X_M[plate] === undefined).sort((a, b) => a - b);
+// M + r x F holds in the FDT's own signs, where its z part is Mz + cx * Fy. The vocabulary turns fy but not
+// mz, as Studio's files do, so here the lever of fy counts the other way: up to 23 Dec 2026 it was added.
+// Measured against the 14 Oct 2026 export: comb_mx and comb_my within 0.004 N*m rms. comb_mz differs from
+// Studio's comb_MomentZ, which adds the lever (docs/19 section 3).
+// centresM gives the middle of each plate as [x to the right, y to the back] in m from the origin you want; all plates must
+// lie the same way round. Without it only plates 1 and 2 have a place: an F1-3D pair side by side, 0.35 m from middle to
+// middle. An F1-3D S pair stands closer, and a plate 3 or 4 wherever the lab put it, so any other plate throws a
+// RangeError instead of being summed as if it stood at the origin.
+export function combine(samples: ReadonlyMap<number, Sample>, copMinFzN: number = COP_MIN_FZ_N,
+  centresM?: ReadonlyMap<number, readonly [number, number]>): CombinedWrench {
+  const centre = (plate: number): readonly [number, number] | undefined => {
+    if (centresM) return centresM.get(plate);
+    const x = PAIR_CENTRE_X_M[plate];
+    return x === undefined ? undefined : [x, 0];
+  };
+  const outside = [...samples.keys()].filter((plate) => centre(plate) === undefined).sort((a, b) => a - b);
   if (outside.length > 0) {
-    throw new RangeError(`combine() covers plates 1 and 2 (Studio's comb_ frame), got plate(s) ${outside.join(', ')}`);
+    throw new RangeError(`combine() has no place for plate(s) ${outside.join(', ')}; give centresM (without it only plates 1 and 2 of Studio's comb_ frame are known)`);
   }
   let fx = 0;
   let fy = 0;
@@ -247,13 +257,13 @@ export function combine(samples: ReadonlyMap<number, Sample>, copMinFzN: number 
   let my = 0;
   let mz = 0;
   for (const [plate, sample] of samples) {
-    const cx = PAIR_CENTRE_X_M[plate] ?? 0;
+    const [cx, cy] = centre(plate) ?? [0, 0];
     fx += sample.fx;
     fy += sample.fy;
     fz += sample.fz;
-    mx += sample.mx;
+    mx += sample.mx - cy * sample.fz;
     my += sample.my - cx * sample.fz;
-    mz += sample.mz + cx * sample.fy;
+    mz += sample.mz - cx * sample.fy - cy * sample.fx;
   }
   const [copX, copY] = plateCop(fx, fy, fz, mx, my, copMinFzN);
   return { fx, fy, fz, mx, my, mz, cop_x: copX, cop_y: copY };

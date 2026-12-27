@@ -7,6 +7,10 @@ from the moment reference depth, the 50 N CoP threshold, gaps from 1.5 nominal p
 event times refined by offset_us. Expected values are computed here from the contract's numbers and formulas, not by
 calling any client, so the Python client is checked against them like the others.
 
+The "combine" cases are for the clients that add two plates up (Python, TypeScript, Cloud, Android). They begin with
+the feet, not with the formula under test: both plates are one plate to whoever stands on them, so the pair must
+give the six numbers that one large plate under both feet would send.
+
 Standard library only. Run with python3 -I tools/gen_vocabulary_vectors.py; it rewrites the file
 deterministically.
 """
@@ -115,6 +119,60 @@ cases.append({"id": "events_between_samples", "rate_hz": 2000,
               "expected": [sample(1, 1000, STAND), ev(1002, 1, 0, 7, 37, 0), sample(1, 1005, STAND),
                            ev(1005, 7, 2, 1, 0, 0b0000100)]})
 
+# ----- Two plates as one -----------------------------------------------------------------------------------------
+# A foot: (right, back) from the middle of the plate in m, its push on the plate (right, back, down) in N, and its
+# twist on the plate in N*m, clockwise seen from above. Right, back, down is the right-handed frame of the FDT's own
+# signs (Mz holds -y * Fx; Fy by three landings from a box, 23 Dec 2026, measured), so r x F holds in it as it stands.
+PAIR_CENTRE = {int(k): v[0] for k, v in CONTRACT["frames"]["pair"]["plate_centres_m"].items()}
+WRENCH = ("fx", "fy", "fz", "mx", "my", "mz")
+
+
+def wrench(foot: tuple, centre: float = 0.0) -> list[float]:
+    """What a plate sends for this foot, about the point DEPTH below the middle of its top. `centre` is where the foot's
+    own plate lies in the plate that sends: 0 for the plate itself, -0.175 or 0.175 m in the pair."""
+    x, y, right, back, down, twist = foot
+    x += centre
+    return [right, back, down, y * down + DEPTH * back, -DEPTH * right - x * down, x * back - y * right + twist]
+
+
+def pair(case: str, says: str, feet: dict[int, tuple]) -> dict:
+    frames, total = [], [0.0] * 6
+    for plate, foot in feet.items():
+        sent = wrench(foot)
+        whole = tuple(round(v) for v in sent)
+        assert all(abs(a - b) < 1e-9 for a, b in zip(sent, whole)), (case, sent)  # the FDT sends whole N and N*m
+        frames.append(stream(plate, 100, whole))
+        total = [a + b for a, b in zip(total, wrench(foot, PAIR_CENTRE[plate]))]
+    fx, fy, fz, mx, my, mz = (round(sign * value, 9) + 0.0 for sign, value in zip(SIGN, total))
+    cop = ((-my - DEPTH * fx) / fz + 0.0, (-mx + DEPTH * fy) / fz + 0.0) if fz >= COP_MIN else (None, None)
+    keys = ("right_m", "back_m", "push_right_n", "push_back_n", "push_down_n", "twist_clockwise_nm")
+    return {"id": case, "says": says, "feet": {str(p): dict(zip(keys, foot)) for p, foot in feet.items()},
+            "frames": frames, "expected": {**dict(zip(WRENCH, (fx, fy, fz, mx, my, mz))), "cop_x": cop[0], "cop_y": cop[1]}}
+
+
+combined = [
+    pair("feet_push_against_each_other",
+         "Left foot forward, right foot back, 100 N each: together they turn the floor clockwise seen from above, 35 N*m, "
+         "though neither plate feels a turning of its own.",
+         {1: (0, 0, 0, -100, 400, 0), 2: (0, 0, 0, 100, 400, 0)}),
+    pair("right_foot_pushes_off",
+         "Only the right foot pushes back, as at the end of a step: about the middle between the plates that turns "
+         "clockwise too.",
+         {1: (0, 0, 0, 0, 0, 0), 2: (0, 0.1, 0, 200, 700, 0)}),
+    pair("both_feet_push_back_alike",
+         "The same push back with both feet turns nothing.",
+         {1: (0, 0, 0, 100, 300, 0), 2: (0, 0, 0, 100, 300, 0)}),
+    pair("twists_add",
+         "A twist belongs to no place: 6 and -2 N*m give 4, wherever the plates stand.",
+         {1: (0, 0, 0, 0, 300, 6), 2: (0, 0, 0, 0, 500, -2)}),
+    pair("everything_at_once",
+         "Feet beside the middle of their plates, pushes in all directions and a twist each.",
+         {1: (-0.05, 0.1, 100, -200, 600, 3), 2: (0.05, -0.2, -100, 300, 400, -4)}),
+    pair("light_foot_still_counts",
+         "Under 50 N a plate alone has no CoP; both together carry 60 N and have one.",
+         {1: (0, 0, 0, 0, 20, 0), 2: (0, 0, 0, 0, 40, 0)}),
+]
+
 document = {
     "schema": "movetrics-fdt-vocabulary-vectors/1",
     "contract": f"{CONTRACT['schema']} {CONTRACT['version']}",
@@ -122,6 +180,14 @@ document = {
     "rules": "Feed each case's frames, in order, to a new converter with rate_hz (null: learn the period). Its output "
              "must equal expected, in order: integers exactly, floats within 1e-9, null CoP as NaN.",
     "cases": cases,
+    "combine": {
+        "rules": "Only for clients that add two plates up. Convert the frames of a case and combine its two samples. Every "
+                 "number must be within 1e-9 of expected, null CoP as NaN. feet says who stood there: place from the middle "
+                 "of the plate, push and twist of the foot on the plate; expected is what one large plate under both feet "
+                 "would send, in the signs of the vocabulary.",
+        "cases": combined,
+    },
 }
 OUT.write_text(json.dumps(document, indent=1) + "\n")
-print(f"{OUT.relative_to(SDK_DIR)}: {len(cases)} cases, {sum(len(c['expected']) for c in cases)} expected items")
+print(f"{OUT.relative_to(SDK_DIR)}: {len(cases)} cases, {sum(len(c['expected']) for c in cases)} expected items, "
+      f"{len(combined)} combined")

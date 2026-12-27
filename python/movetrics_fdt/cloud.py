@@ -149,7 +149,9 @@ class CloudClient:
     def results(self, *, athlete_id: str | None = None, metric_id: str | None = None, since: str | None = None,
                 until: str | None = None) -> list[dict[str, Any]]:
         """One row per result over every recording (the table Excel reads): recording_id, recorded_at,
-        athlete_code, movement, metric_id, label, value, unit, method, method_version, engine_version."""
+        athlete_code, movement, metric_id, label, value, unit, method, method_version, engine_version, origin.
+        origin is "movetrics_engine" (computed from the recording) or "movetrics_capture" (measured at the plates by
+        a guided test: metric_id starts with "capture.", engine_version is None)."""
         rows: list[dict[str, Any]] = []
         cursor = None
         while True:

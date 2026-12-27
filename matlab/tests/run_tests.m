@@ -153,12 +153,30 @@ catch err
     threw = err.identifier;
 end
 assert(strcmp(threw, 'movetrics:writeMot:gap'));
-low = struct('plate', 1, 'fx', [1; 10], 'fy', [2; 20], 'fz', [5; 500], 'mx', [0; 0], 'my', [0; 0], 'mz', [0; 0]);
-movetrics.writeMot(fullfile(dirA, 'low.mot'), [0; 0.001], low);
+% Row 2: no moment about the reference 30 mm below the middle, so the push goes through that point and is no twist: torque
+% 0 (it was 0.024 while the part along y had the wrong sign). Row 3: the same push with a twist of 6 N*m.
+low = struct('plate', 1, 'fx', [1; 10; 10], 'fy', [2; 20; 20], 'fz', [5; 500; 500], 'mx', [0; 0; 0], 'my', [0; 0; 0], ...
+             'mz', [0; 0; 6]);
+movetrics.writeMot(fullfile(dirA, 'low.mot'), [0; 0.001; 0.002], low);
 [~, dl] = readMot(fullfile(dirA, 'low.mot'));
 assert(max(abs(dl(1, :) - [0 0 0 0 0.175 0 -0.300 0 0 0])) < 1e-9);
-assert(max(abs(dl(2, :) - [0.001 10 500 -20 0.1744 0 -0.3012 0 0.024 0])) < 1e-9);
-passed = passed + 2;
+assert(max(abs(dl(2, :) - [0.001 -10 500 20 0.1744 0 -0.2988 0 0 0])) < 1e-9);
+assert(max(abs(dl(3, :) - [0.002 -10 500 20 0.1744 0 -0.2988 0 6 0])) < 1e-9);
+% A row said twice counts once, a plate without a twist sensor gets no torque, and a missing sample is refused.
+twice = low; for name = {'fx', 'fy', 'fz', 'mx', 'my', 'mz'}, v = low.(name{1}); twice.(name{1}) = v([1 2 2 3]); end
+twice.noTwist = true;
+movetrics.writeMot(fullfile(dirA, 'twice.mot'), [0; 0.001; 0.001; 0.002], twice);
+[~, dt2] = readMot(fullfile(dirA, 'twice.mot'));
+assert(size(dt2, 1) == 3 && max(abs(dt2(3, :) - [0.002 -10 500 20 0.1744 0 -0.2988 0 0 0])) < 1e-9);
+low.mx(2) = NaN;
+threw = '';
+try
+    movetrics.writeMot(fullfile(dirA, 'nan.mot'), [0; 0.001; 0.002], low);
+catch err
+    threw = err.identifier;
+end
+assert(strcmp(threw, 'movetrics:writeMot:missing'));
+passed = passed + 4;
 
 % Fdt against the mock port: the commands it sends, the replies it must raise on, and read() of the vocabulary.
 port = MockSerialPort();

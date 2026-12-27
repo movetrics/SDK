@@ -123,7 +123,7 @@ This file holds the samples of one exam, one row per sample instant. Annotated f
 - `Timestamp`: FDT ticks of 0.1 ms from the start of the recording. The step is 10 ticks (1,000 rows/s) in the 14 Oct export and 20 ticks (500 rows/s) in the 10 Oct export (measured). Whether Studio passes the FDT stamp through or re-times the rows is not confirmed.
 - **Gaps are real.** A gap is a stretch with missing samples. The 14 Oct export has one step of 410 ticks, a 41 ms hole at 5.28 s (measured). Use the Timestamp column as time, never the row number. The readers report gaps (`StudioRecording.gaps`, MATLAB `rec.gaps`).
 - `pN_*` (`p1_*`, `p2_*`, or `p3_*`, `p4_*` for plates on ports 3 and 4): the values of one plate, in N and N·m, with Studio's signs (Section 2.3). In the October 2026 exports they are whole numbers written with two decimals. A June 2026 export carries fractions such as 336.61875 (measured), so the Studio version matters.
-- `comb_*`: all plates combined. Forces are the sums (987 = 404 + 583). Moments are about the centroid of the plate centres (the midpoint for a pair) and carry decimals (measured).
+- `comb_*`: all plates combined. Forces are the sums (987 = 404 + 583). Moments are about the centroid of the plate centres (the midpoint for a pair) and carry decimals (measured). `comb_MomentZ` counts the lever of ForceY the other way round than the SDK's `comb_mz`; [Vocabulary](19-vocabulary-and-units.md) section 3 has the line that turns one into the other.
 - `*_COPx`, `*_COPy`: the CoP in m with three decimals (1 mm), on the top surface (corrected for the 30 mm depth). The cell is empty at or below the `COP threshold (N)` in `-details.csv`, 50 N by default (measured; Section 1). Exports from before October 2026 have no CoP columns (June 2026 files, measured): compute the CoP with the formula in Section 1.
 - Filtering: whatever the FDT applied (Section 2.5). With its default `CutoffFreq = 0`, Studio sends no filter setting (code), so Studio files carry the FDT's 50 Hz low-pass unless something else set it.
 
@@ -187,9 +187,11 @@ This file holds the plate layout of the exam. Its `[Platforms]` section has one 
 - `model`: `double` (F1-3D, 35 x 60 cm, the long side along y at N and S) or `single` (F1-3D S, 40 x 28 cm, the long side along x at N and S). E and W turn a plate by 90 degrees.
 - `thickness`: mm, the depth d of the CoP formula in Section 1.
 
-**Plate centres.** If every plate has a row and all plates share one model and one orientation, the corner offsets cancel. Each plate centre in the `comb_` frame is then its position minus the mean of all positions. For example, 28 and 59 cm give ∓0.155 m, which matches a fit of Studio's own `comb_` columns within 0.4 mm (measured, F1-3D S pair at E; an F1-3D pair at N, at 0 and 35 cm, gives ∓0.175 m).
+**Where a plate lies.** The position is that of the plate's marked corner, at own −x and −y. At N the plate's own x points to the right and its y to the back, so it lies to the right and to the back of that corner. At E it is turned by 90 degrees: own x points to the back, own y to the left (both measured on real exams). S and W follow the same rule (inferred). The second plate of a Combi lies behind the first along own y. The `comb_` frame has its origin in the middle of all plate centres. For example, 28 and 59 cm give ∓0.155 m for an F1-3D S pair at E, and 0 and 35 cm give ∓0.175 m for an F1-3D pair at N, within 0.4 mm of a fit of Studio's own `comb_` columns (measured).
 
-The readers do exactly this (`read_studio_configuration`, `StudioRecording.plate_centres_m()`), and `Recording.from_studio` turns side-by-side layouts into C3D corners. With mixed models or orientations, or a Combi platform, the readers return no centres rather than guess. In those cases, and when the plates do not stand side by side along x, `Recording.from_studio` uses the corners of an F1-3D pair on ports 1 and 2. Set `recording.layout` yourself before you write C3D or OpenSim files.
+**The `pN_` columns stay in the plate's own axes** whatever the orientation, and Studio's `comb_` columns add them as they are. For plates at E, S or W, front to back and side to side are therefore mixed in Studio's `comb_` columns. `write_csv` turns each plate back first.
+
+The readers do this (`read_studio_configuration`, `studio_plate_poses`, `StudioRecording.plate_centres_m()`), and `Recording.from_studio` turns it into C3D corners. When the configuration does not place every plate, or names a model the SDK does not know, there is no layout, and the C3D and OpenSim writers ask for `recording.layout`. An exam without a configuration file is taken as an F1-3D pair on ports 1 and 2.
 
 ### 5.2 Studio `-motion.csv`
 
@@ -229,6 +231,7 @@ A token is read-only and reads one workspace, with the current role of the membe
 - Samples are the recording as uploaded, after unit mapping and before any analysis filter. A Studio upload keeps Studio's columns and signs. Channel ids look like `channel-4-p1_ForceZ` for CSV, and `c3d-analog-3-p1_ForceZ` and `c3d-platform-1-center_of_pressure-x` for C3D.
 - Time is in seconds (`time_s`).
 - Results use SI units (m, s, N, W) and name the method and version that computed them.
+- `origin` says where a result comes from. `movetrics_engine` is computed by the Cloud from the recording. `movetrics_capture` was measured at the plates by a guided test of Movetrics Capture, in the browser; its `metric_id` starts with `capture.` and its `engine_version` is `null`. A recording can hold both. Where the engine does not compute that test, the `movetrics_capture` rows are the result, and the engine's rows describe the recording as a whole. Filter on `origin` before you average or compare (code).
 - The contract is additive within v1: fields may be added, never renamed or removed (code).
 
 The files that the Cloud derives for download have their own specification, the Cloud's normalized export spec, which this chapter does not cover.
@@ -242,7 +245,7 @@ From the app build of 29 Oct 2026 on, "Data as CSV" on a recording writes a wide
 - File name: `<recording>-newtons-fw<firmware>.csv`, for example `-newtons-fw1.2.8.24.csv`. The firmware is the FDT's GET_FW_VERSION, kept with the recording. A recording made before the app kept it gets `<recording>-newtons.csv` (code).
 - `t`: seconds, the FDT stamp / 10,000. A recording can have several parts, each with a new START, so the stamp restarts. The app continues each later part from the phone's clock, so `t` never runs backwards (code).
 - `p1_*`, `p2_*`: N, N·m and m in the plate frame, with Studio's signs (`fy` and `mx` negated against the stream, Section 2.3). The CoP uses the 30 mm sensor depth and is empty below 50 N (code).
-- `comb_*`: both plates in the pair frame (origin midway between the two plate centres), by the same rule as the SDK's `combine` (code).
+- `comb_*`: both plates in the pair frame (origin midway between the two plate centres), by the same rule as the SDK's `combine` (code). Files with vocabulary `1.0.0-draft` hold the earlier `comb_mz`; [Vocabulary](19-vocabulary-and-units.md) section 3 has the line that corrects it.
 - A plate with no frame at an instant leaves its cells empty, and `comb_` is empty at that instant too. A hole shows as a jump in `t` and is never filled (code).
 - The app applies no bodyweight gain and no filter: the values are the FDT's whole newtons, as in Studio and the SDK (code).
 

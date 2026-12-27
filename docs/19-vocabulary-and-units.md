@@ -7,7 +7,7 @@ Because they are the same everywhere, a sample read live in Python, decoded in M
 - The machine-readable form is the [vocabulary contract](../contracts/vocabulary.v1.json) (`contracts/vocabulary.v1.json`).
 - The Python reference implementation is the module `movetrics_fdt.vocabulary`.
 
-Status: version **1.0.0-draft**, the identifier that files carry. It was published on 28 Oct 2026 and is shared by the SDK, the Cloud and the Android app. It becomes 1.0.0 when all three agree. A later change bumps the version and keeps 1.x readable.
+Status: version **1.1.0-draft**, the identifier that files carry. Version 1.0.0-draft was published on 28 Oct 2026; 1.1.0-draft of 23 Dec 2026 corrects one column, `comb_mz` (section 3), and changes nothing else. The SDK, the Cloud and the Android app share it. It becomes 1.1.0 when all three agree. A later change bumps the version and keeps 1.x readable.
 
 Each fact is marked measured, code, Movetrics or inferred, as defined in [Export formats](18-export-formats.md).
 
@@ -37,15 +37,17 @@ In this chapter, a **frame** is a coordinate frame (an origin and axis direction
 
 ## 2. Frames
 
-- **Plate frame**: the origin is at the centre of the plate's top surface. x runs along the 35 cm side, y along the 60 cm side, z is vertical. The signs are those of Movetrics Studio's `-channels.csv`. Which way +x and +y point relative to the cable connector is not yet documented. To find out, push the plate once horizontally. A merge with camera data checks it with a slanted rod push ([Add the plates to a camera system's C3D](25-motion-capture.md), section 25.4).
+- **Plate frame**: the origin is at the centre of the plate's top surface. x runs along the 35 cm side, y along the 60 cm side, z is vertical. The signs are those of Movetrics Studio's `-channels.csv`. For a plate at Studio's orientation N, x points to the right and y to the back of a person who faces the front, and `cop_x`, `cop_y` count that way. `fx` is the push to the right, and `fy` the push **to the front**, against y, because Studio turns its sign (measured on real recordings and from the firmware, 23 Dec 2026). A plate that lies turned keeps its own axes. A merge with camera data checks it with a slanted rod push ([Add the plates to a camera system's C3D](25-motion-capture.md), section 25.4).
 - **Pair frame**: the origin is midway between the two plate centres, with the same axes. The plate 1 centre is at x = −0.175 m and the plate 2 centre at x = +0.175 m (inferred, fitted on the 14 Oct 2026 export, residual 0.37 mm). The `comb_` quantities live here.
-- **Lab frame**: right-handed, z up. The origin and the placement of the plates come from a layout file. The Movetrics Cloud lab setup and the SDK writers share one format ([Writing files](21-writing-files.md)). The default is that of Studio's C3D files: the origin is at the outer corner of plate 1.
+- **Lab frame**: right-handed, X to the right, Y to the front, Z up. The origin and the placement of the plates come from a layout file. The Movetrics Cloud lab setup and the SDK writers share one format ([Writing files](21-writing-files.md)). The default is an F1-3D pair side by side, with the origin at the left rear corner of plate 1.
 
 ### Stream to plate frame
 
 The integers in the stream frame carry the FDT's own signs. Studio's `QuadrantTransform = 4,3,2,1` negates Fy and Mx when it writes its files (code: Studio `config.ini`, [Export formats](18-export-formats.md) section 2.3). The vocabulary takes the signs of the Studio files as the plate frame, so:
 
     fx = +forceX   fy = −forceY   fz = +forceZ   mx = −momentX   my = +momentY   mz = +momentZ
+
+`fy` and `mx` change their sign, `mz` and the direction of `cop_y` do not. The textbook rule M = r × F therefore does not hold in these signs. Use the formulas of section 3, or go back to the FDT's own signs (`raw`), where it holds with the CoP as the place and z pointing down into the plate.
 
 Why Studio's signs and not the FDT's: every customer file in existence uses them, the CoP formula and the C3D geometry were measured against them, and the Cloud stores Studio uploads as they are. Converting the live stream once is cheaper than converting every file.
 
@@ -60,13 +62,37 @@ Status: from Studio's configuration (code). A check with one known off-centre lo
 - With the moments alone (d = 0), the CoP is 0.3 to 3.4 mm off.
 - Below 50 N Studio writes no CoP (`CopForceThreshold`). The vocabulary does the same.
 
-**Combined values (`comb_`).**
+**Combined values (`comb_`).** The rule for the usual pair, two F1-3D plates side by side:
 
 1. The forces of the two plates add.
-2. The moments move to the pair origin with M + r × F, where r = (±0.175, 0, 0) m is the x position of the plate centres.
+2. The moments move to the pair origin. With cx, the x position of a plate's centre (−0.175 m for plate 1, +0.175 m for plate 2), summed over both plates:
+
+        comb_mx = Σ mx        comb_my = Σ (my − cx·fz)        comb_mz = Σ (mz − cx·fy)
+
+   For plates that stand elsewhere, with a centre at (cx, cy), the general form is Σ (mx − cy·fz), Σ (my − cx·fz) and Σ (mz − cx·fy − cy·fx). `combine()` takes the centres as `centres_m`; an F1-3D S pair 31 cm apart has cx = ∓0.155 m.
+
 3. The combined CoP follows from the combined force and moment with the same formula, so a lightly loaded plate still counts.
 
-Checked against all 10,561 rows of the 14 Oct export: the `comb_` moments agree within 0.004 N·m rms, and the combined CoP within 0.29 mm rms in x and 0.23 mm in y, at most 0.5 mm (measured, `movetrics_fdt.vocabulary.combine`).
+The result is what one large plate under both feet would send. Like a plate's own `mz`, `comb_mz` counts clockwise seen from above: a left foot that pushes 100 N forward and a right foot that pushes 100 N back give +35 N·m, though each plate alone reads 0. `vectors/vocabulary.json` holds this case and five others under `combine`, calculated from the feet and not from the formula.
+
+Where the minus comes from: in the FDT's own signs the rule is M + r × F, and its z part is Mz + cx·Fy. The vocabulary turns the sign of `fy` but not that of `mz` (section 2), so in its signs the lever of `fy` counts the other way.
+
+Checked against all 10,561 rows of the 14 Oct export: `comb_mx` and `comb_my` agree within 0.004 N·m rms, and the combined CoP within 0.29 mm rms in x and 0.23 mm in y, at most 0.5 mm (measured, `movetrics_fdt.vocabulary.combine`).
+
+**`comb_mz` changed in version 1.1.0-draft.** Files of version 1.0.0-draft hold Σ (mz + cx·fy) in this column, the same sum as Studio's `comb_MomentZ`. All other columns were right. To correct such a column without the recording, for a pair of F1-3D plates side by side:
+
+    comb_mz = comb_mz of the old file + 0.35·(p1_fy − p2_fy)
+    comb_mz = comb_MomentZ of a Studio file + 0.35·(p1_ForceY − p2_ForceY)
+
+Checked on 400 rows of the 14 Oct export: the second line gives `comb_mz` within 0.005 N·m, the rounding of Studio's columns (measured).
+
+**The twist of one foot (free moment).** `mz` is the moment about the vertical through the middle of the plate, so it also holds what a push beside the middle turns. What is left at the CoP is the twist of the foot on the plate, positive clockwise seen from above:
+
+    twist = mz + cop_x·fy + cop_y·fx
+
+- The plate turns the foot with the same number the other way round.
+- Only the F1-3D measures it. The F1-3D S has no sensor for it: its FDT sends `mz` = 0.02 m · `fx`, so neither its `mz` nor a twist or a `comb_mz` made from it is a measurement.
+- The moments arrive as whole N·m, so a twist is good to about 1 N·m.
 
 ## 4. Events
 
@@ -115,9 +141,9 @@ Every file and stream also carries the vocabulary version.
 
 | Client | Vocabulary | Notes |
 |---|---|---|
-| Python `movetrics_fdt` 0.4.2 | yes: `FdtClient.samples()`, `SampleConverter`, `plate_cop`, `combine` | tested against the simulator, the 14 Oct export and a real FDT (measured) |
-| TypeScript `movetrics-fdt-sdk` 0.4.2 | yes: `FdtClient.samples()`, `SampleConverter`, `plateCop`, `combine` | passes `vectors/vocabulary.json` (code, `ts/src/vocabulary.ts`) |
-| C++ `movetrics_fdt` 0.4.2 | yes: `Client::poll()` returns plate-frame samples, events and gaps (`SampleConverter`, `plate_cop`) | passes `vectors/vocabulary.json` (`cpp/tests/test_vectors.cpp`) and runs end to end against the simulator (simulated) |
+| Python `movetrics_fdt` 0.5.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plate_cop`, `combine` | tested against the simulator, the 14 Oct export and a real FDT (measured) |
+| TypeScript `movetrics-fdt-sdk` 0.5.0 | yes: `FdtClient.samples()`, `SampleConverter`, `plateCop`, `combine` | passes `vectors/vocabulary.json` (code, `ts/src/vocabulary.ts`) |
+| C++ `movetrics_fdt` 0.5.0 | yes: `Client::poll()` returns plate-frame samples, events and gaps (`SampleConverter`, `plate_cop`) | passes `vectors/vocabulary.json` (`cpp/tests/test_vectors.cpp`) and runs end to end against the simulator (simulated) |
 | MATLAB `+movetrics` | yes: `Fdt.read` and `convertFrames` return plate-frame samples, events and gaps; `readStudioCsv` gives gaps and CoP | passes the vocabulary vectors in Octave 8; not yet run in MATLAB itself |
-| Android app (`fdt-core`) | yes since 29 Oct 2026: "Data as CSV" writes the wide table of [Writing files](21-writing-files.md) (format `movetrics-csv/1`, vocabulary `1.0.0-draft`), file name `<recording>-newtons-fw<firmware>.csv` | code; the app carries the same `vocabulary.json` vectors in its JVM tests. Its support bundle and Cloud upload still carry the raw integers. Builds before 29 Oct 2026 export the raw integers |
+| Android app (`fdt-core`) | yes since 29 Oct 2026: "Data as CSV" writes the wide table of [Writing files](21-writing-files.md) (format `movetrics-csv/1`; vocabulary `1.0.0-draft`, and `1.1.0-draft` from the correction of `comb_mz` on), file name `<recording>-newtons-fw<firmware>.csv` | code; the app carries the same `vocabulary.json` vectors in its JVM tests. Its support bundle and Cloud upload still carry the raw integers. Builds before 29 Oct 2026 export the raw integers |
 | Cloud API v1 | channel ids keep Studio's names (`channel-4-p1_ForceZ`) | the values are already in these units and signs: `p1_ForceZ` is plate 1's `fz`, `p1_MomentX` its `mx` ([Export formats](18-export-formats.md), section 3) |

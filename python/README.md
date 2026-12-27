@@ -14,7 +14,7 @@ It is the Python package of the [Movetrics SDK](https://github.com/movetrics/sdk
 
 Every sample comes out with the same names and units: `t` in seconds from the FDT's clock, forces in N, moments in N·m, and the centre of pressure (CoP, the point on the plate where the force acts) in m.
 
-Version 0.4.2. Docs: [developers.movetrics.com](https://developers.movetrics.com). Licence: Apache 2.0.
+Version 0.5.0. Docs: [developers.movetrics.com](https://developers.movetrics.com). Licence: Apache 2.0.
 
 ## Install
 

@@ -26,7 +26,7 @@ from .stream import EventFrame, StreamFrame, SyncModeReply
 from .vocabulary import Event, Gap, Sample, SampleConverter, plate_cop
 from .transport import Transport
 
-__version__ = "0.4.2"
+__version__ = "0.5.0"
 
 __all__ = [
     "IMPLEMENTED",

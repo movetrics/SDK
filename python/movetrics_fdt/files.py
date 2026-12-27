@@ -22,6 +22,7 @@ from __future__ import annotations
 import csv
 import re
 import statistics
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
@@ -31,9 +32,13 @@ MOMENT_REFERENCE_DEPTH_M: Final = 0.030
 # Plate centres in the combined frame of the CSV for two F1-3D plates (35 cm x 60 cm) side by side along x on ports
 # 1 and 2. Other layouts: StudioRecording.plate_centres_m() reads them from the configuration file.
 PLATE_CENTRE_X_M: Final = {"p1": -0.175, "p2": 0.175}
-# Published plate sizes (x, y) in m at orientation N: Studio's "double" = F1-3D, "single" = F1-3D S. E and W turn
-# a plate by 90 degrees.
-PLATE_SIZE_M: Final = {"double": (0.35, 0.60), "single": (0.40, 0.28)}
+# Published plate sizes in m along the plate's own x and y: Studio's "double" = F1-3D, "single" = F1-3D S, "combi" = two
+# plates of the S size in one platform, on ports n and n+1 with one configuration row for n.
+PLATE_SIZE_M: Final = {"double": (0.35, 0.60), "single": (0.40, 0.28), "combi": (0.40, 0.28)}
+# Where a plate's own x and y point in the configuration's layout (x to the right, y to the back). N and E follow from real
+# exams: the pN_ columns stay in the plate's own axes, whatever its orientation, and the marked corner is at own -x, -y.
+# S and W are assumed to follow the same rule; no real exam has them.
+OWN_AXES: Final = {"N": ((1, 0), (0, 1)), "E": ((0, 1), (-1, 0)), "S": ((-1, 0), (0, -1)), "W": ((0, -1), (1, 0))}
 # Studio leaves CoP empty below its CopForceThreshold (50 N in the Studio config.ini).
 COP_MIN_FZ_N: Final = 50.0
 
@@ -70,15 +75,14 @@ class StudioRecording:
     def plate_centres_m(self) -> dict[str, tuple[float, float]]:
         """Each plate's centre (x, y) in m in the frame of the comb_ columns (the centroid of the plate centres).
 
-        From <stem>-configuration.csv when every plate in the file has a row there and all share one model and
-        orientation (then the corner offsets Studio stores cancel). Measured on two real exports: an F1-3D S pair
-        31 cm apart gives -0.155/+0.155 m and an F1-3D pair -0.175/+0.175 m, both within 0.4 mm of a fit of
-        Studio's own comb_ columns. Without a configuration file, two plates on ports 1 and 2 are taken as the
-        F1-3D pair (PLATE_CENTRE_X_M). {} when the layout cannot be stated without guessing (mixed models or
-        orientations, a Combi platform, a plate missing from the configuration)."""
+        From <stem>-configuration.csv (studio_plate_poses). Measured on real exports: an F1-3D S pair 31 cm apart gives
+        -0.155/+0.155 m, an F1-3D pair -0.175/+0.175 m and the two halves of a Combi -0.140/+0.140 m along y, all within
+        0.4 mm of a fit of Studio's own comb_ columns. Without a configuration file, two plates on ports 1 and 2 are
+        taken as the F1-3D pair (PLATE_CENTRE_X_M). {} when the configuration does not place every plate (a plate
+        without a row, a model this version does not know)."""
         plates = self.plates
         if self.configuration:
-            return studio_plate_centres(plates, self.configuration)
+            return {plate: pose.centre_m for plate, pose in studio_plate_poses(plates, self.configuration).items()}
         if plates == ["p1", "p2"]:
             return {plate: (PLATE_CENTRE_X_M[plate], 0.0) for plate in plates}
         return {}
@@ -168,26 +172,53 @@ def read_studio_configuration(path: str | Path) -> dict[str, dict[str, object]]:
     return platforms
 
 
-def studio_plate_centres(plates: list[str], configuration: dict[str, dict[str, object]]) -> dict[str, tuple[float, float]]:
-    """Plate centres (x, y) in m about their centroid, from read_studio_configuration(); {} unless every plate has a
-    row and all rows share one known model and orientation (see StudioRecording.plate_centres_m)."""
-    rows = [configuration.get(plate) for plate in plates]
-    if len(plates) < 2 or any(row is None for row in rows):
+def plates_without_twist(plates: list[str], configuration: Mapping[str, Mapping[str, object]]) -> frozenset[int]:
+    """The ports of the plates that measure no twist about the vertical, by the models in the configuration: F1-3D S and both
+    halves of a Combi. A row that is missing or not understood says nothing about the others."""
+    rows = {int(plate[1:]): configuration.get(plate) or configuration.get(f"p{int(plate[1:]) - 1}", {}) for plate in plates}
+    return frozenset(port for port, row in rows.items() if row.get("model") == "combi"
+                     or (row.get("model") == "single" and f"p{port}" in configuration))
+
+
+@dataclass(frozen=True)
+class PlatePose:
+    """Where the exam's configuration puts one plate: its middle about the centroid of all plates (m, x to the right, y to
+    the back), its size along its own x and y, and where these point (OWN_AXES)."""
+
+    model: str
+    centre_m: tuple[float, float]
+    size_m: tuple[float, float]
+    own_x: tuple[int, int]
+    own_y: tuple[int, int]
+
+
+def studio_plate_poses(plates: list[str], configuration: Mapping[str, Mapping[str, object]]) -> dict[str, PlatePose]:
+    """Each plate's pose from read_studio_configuration(); {} unless the configuration places every one of them."""
+    found: dict[str, tuple[str, float, float, str]] = {}
+    for plate in plates:
+        row, half = configuration.get(plate), 0
+        if row is None:  # the second plate of a Combi has no row of its own
+            row, half = configuration.get(f"p{int(plate[1:]) - 1}"), 1
+            if row is None or row["model"] != "combi":
+                return {}
+        model, orientation = str(row["model"]), str(row["orientation"])
+        if model not in PLATE_SIZE_M or orientation not in OWN_AXES:
+            return {}
+        (size_x, size_y), (own_x, own_y) = PLATE_SIZE_M[model], OWN_AXES[orientation]
+        x, y = size_x / 2, size_y * (half + 0.5)  # from the marked corner to the middle, along the plate's own axes
+        found[plate] = (model, float(row["x_cm"]) / 100 + x * own_x[0] + y * own_y[0],  # type: ignore[arg-type]
+                        float(row["y_cm"]) / 100 + x * own_x[1] + y * own_y[1], orientation)  # type: ignore[arg-type]
+    if not found:
         return {}
-    kinds = {(row["model"], row["orientation"]) for row in rows if row is not None}
-    if len(kinds) != 1:
-        return {}
-    model, orientation = next(iter(kinds))
-    if model not in PLATE_SIZE_M or orientation not in ("N", "E", "S", "W"):
-        return {}
-    xs = [float(row["x_cm"]) for row in rows if row is not None]  # type: ignore[arg-type]
-    ys = [float(row["y_cm"]) for row in rows if row is not None]  # type: ignore[arg-type]
-    mean_x, mean_y = sum(xs) / len(xs), sum(ys) / len(ys)
-    return {plate: (round((x - mean_x) / 100.0, 6), round((y - mean_y) / 100.0, 6)) for plate, x, y in zip(plates, xs, ys)}
+    mean_x = sum(x for _, x, _, _ in found.values()) / len(found)
+    mean_y = sum(y for _, _, y, _ in found.values()) / len(found)
+    return {plate: PlatePose(model, (round(x - mean_x, 6) + 0.0, round(y - mean_y, 6) + 0.0), PLATE_SIZE_M[model], *OWN_AXES[orientation])
+            for plate, (model, x, y, orientation) in found.items()}
 
 
 def studio_plate_size_m(model: str, orientation: str) -> tuple[float, float] | None:
-    """A plate's size (x, y) in m for a configuration model and orientation; None for an unknown model."""
+    """The room a plate takes up along the layout's x and y, in m, for a configuration model and orientation; None for an
+    unknown model. Its own axes are PLATE_SIZE_M, in which the pN_ columns count whatever the orientation."""
     size = PLATE_SIZE_M.get(model.casefold())
     if size is None:
         return None
@@ -221,10 +252,16 @@ def read_studio_csv(path: str | Path, *, details: bool = True) -> StudioRecordin
         partner = path.with_name(re.sub(r"-channels\.csv$", "-details.csv", path.name))
         if partner != path and partner.exists():
             recording.details = read_studio_details(partner)
-        layout = path.with_name(re.sub(r"-channels\.csv$", "-configuration.csv", path.name))
-        if layout != path and layout.exists():
-            recording.configuration = read_studio_configuration(layout)
+        attach_studio_configuration(recording)
     return recording
+
+
+def attach_studio_configuration(recording: StudioRecording) -> None:
+    """Read <stem>-configuration.csv beside the recording's file into recording.configuration, when it exists. It says where
+    the plates lay and which model they are, and nothing about the person."""
+    layout = recording.path.with_name(re.sub(r"-channels\.csv$", "-configuration.csv", recording.path.name))
+    if layout != recording.path and layout.exists():
+        recording.configuration = read_studio_configuration(layout)
 
 
 def read_studio_c3d(path: str | Path) -> dict[str, object]:

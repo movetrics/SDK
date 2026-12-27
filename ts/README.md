@@ -8,7 +8,7 @@ The FDT (Force Data Terminal) is the box the force plates connect to. The comput
 - It gives the same names and units as every other Movetrics client.
 - It has no runtime dependencies.
 
-Version 0.4.2, Apache 2.0. Docs: [developers.movetrics.com](https://developers.movetrics.com).
+Version 0.5.0, Apache 2.0. Docs: [developers.movetrics.com](https://developers.movetrics.com).
 
 The client is tested against the same byte vectors (input bytes and expected values) as the Python client, which has streamed from a real FDT without a lost sample. The browser transports are unit-tested against fake ports. With a real FDT in a browser they are not yet measured, so check your first session's samples for gaps (missing samples).
 

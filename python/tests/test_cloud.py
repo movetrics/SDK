@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import json
+import os
 import threading
 import unittest
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from movetrics_fdt.cloud import CloudClient, CloudError
 
@@ -31,11 +37,13 @@ class _Api(BaseHTTPRequestHandler):
         query = urllib.parse.parse_qs(url.query)
         if self.headers.get("Authorization") != f"Bearer {TOKEN}":
             return self._send(401, {"detail": {"code": "UNAUTHORIZED", "message": "Send an access token"}})
+        if url.path == "/api/v1/me":
+            return self._send(200, {"workspace": "Test workspace"})
         if url.path == "/api/v1/recordings":
             if "cursor" not in query:
                 return self._send(200, {"data": [{"id": "r2"}], "next_cursor": "c1"})
             return self._send(200, {"data": [{"id": "r1"}], "next_cursor": None})
-        if url.path == "/api/v1/recordings/r1/samples":
+        if url.path in ("/api/v1/recordings/r1/samples", "/api/v1/recordings/r2/samples"):
             start, stop = int(query["start"][0]), min(N, int(query["stop"][0]))
             names = query.get("channel", ["fz"])
             return self._send(200, {"canonical_digest": "d", "sample_count": N, "start": start, "stop": stop,
@@ -43,6 +51,14 @@ class _Api(BaseHTTPRequestHandler):
                                     "channels": {name: list(range(start, stop)) for name in names}})
         if url.path == "/api/v1/results" and query.get("format") == ["csv"]:
             return self._send(200, b"recording_id,metric_id,value\nr1,jump.height.flight_time,0.31\n", "text/csv")
+        if url.path == "/api/v1/results":
+            engine = {"recording_id": "r1", "recorded_at": "2026-12-22T10:00:00Z", "movement": "Countermovement jump",
+                      "metric_id": "jump.height.flight_time", "label": "Jump height", "value": 0.31, "unit": "m",
+                      "method": "jump.height.flight_time", "method_version": "2.0.0", "engine_version": "2.17.0",
+                      "origin": "movetrics_engine"}
+            capture = {**engine, "metric_id": "capture.jump.height", "method": "capture.jump", "engine_version": None,
+                       "method_version": "1-provisional", "origin": "movetrics_capture"}
+            return self._send(200, {"data": [engine, capture], "next_cursor": None})
         return self._send(404, {"detail": {"code": "NOT_FOUND", "message": "Recording not found."}})
 
 
@@ -86,6 +102,24 @@ class CloudClientTests(unittest.TestCase):
     def test_results_csv(self) -> None:
         rows = CloudClient(TOKEN, self.base).results_csv()
         self.assertEqual(rows[0]["metric_id"], "jump.height.flight_time")
+
+    def test_results_say_where_they_come_from(self) -> None:
+        """A value measured by a guided test in Capture has no engine version; both kinds arrive side by side."""
+        rows = CloudClient(TOKEN, self.base).results()
+        self.assertEqual([(r["origin"], r["engine_version"]) for r in rows],
+                         [("movetrics_engine", "2.17.0"), ("movetrics_capture", None)])
+
+    def test_the_example_prints_both_kinds_of_result(self) -> None:
+        example = Path(__file__).resolve().parents[2] / "examples" / "python" / "cloud_results.py"
+        spec = importlib.util.spec_from_file_location("cloud_results_example", example)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"MOVETRICS_TOKEN": TOKEN}), contextlib.redirect_stdout(out):
+            self.assertEqual(module.main(["--base-url", self.base]), 0)
+        self.assertIn("engine 2.17.0)", out.getvalue())
+        self.assertIn("measured in Capture)", out.getvalue())
+        self.assertNotIn("None", out.getvalue())
 
     def test_errors_carry_the_server_code(self) -> None:
         with self.assertRaises(CloudError) as raised:

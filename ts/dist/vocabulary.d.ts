@@ -60,4 +60,4 @@ export interface CombinedWrench {
     readonly cop_x: number;
     readonly cop_y: number;
 }
-export declare function combine(samples: ReadonlyMap<number, Sample>, copMinFzN?: number): CombinedWrench;
+export declare function combine(samples: ReadonlyMap<number, Sample>, copMinFzN?: number, centresM?: ReadonlyMap<number, readonly [number, number]>): CombinedWrench;

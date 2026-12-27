@@ -26,8 +26,10 @@ def main(argv: list[str] | None = None) -> int:
         cloud = CloudClient(token, args.base_url)
         print("reading as:", cloud.me()["workspace"])
         for row in cloud.results(since=args.since):
+            # A guided test of Movetrics Capture has no engine version: its value was measured at the plates.
+            source = f'engine {row["engine_version"]}' if row["engine_version"] else "measured in Capture"
             print(row["recorded_at"][:10], row["movement"], row["label"], row["value"], row["unit"],
-                  f'({row["method"]} {row["method_version"]}, engine {row["engine_version"]})')
+                  f'({row["method"]} {row["method_version"]}, {source})')
         newest = next(cloud.recordings(since=args.since), None)
         if newest:
             samples = cloud.samples(newest["id"])

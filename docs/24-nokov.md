@@ -43,8 +43,10 @@ movetrics-fdt nokov-record --serial COM3 --rate 2000 --out D:\fdt-takes
 
 The FDT streams the whole time. Each CaptureStart and CaptureStop pair becomes one take, named after XINGYING's take. The recorder writes:
 
-- `<take>.csv` with `<take>.csv.json` (the CSV of [chapter 21](21-writing-files.md)), or `<take>.c3d` with `--format c3d` (needs the `c3d` extra);
+- `<take>.csv` with `<take>.csv.json` (the CSV of [chapter 21](21-writing-files.md)), or `<take>.c3d` with `--format c3d` (needs the `c3d` extra). A C3D holds only the moments in which every plate has a sample. When a take has others, for example because a cable came out, the CSV with all samples comes as well, and the notes say so;
 - `<take>.nokov.json`: both messages as received, their arrival times, the FDT times of the cut, the samples per plate and notes.
+
+**Other plates than two F1-3D side by side.** Give the recorder the `-configuration.csv` of a Studio exam on the same set-up: `--configuration exam-configuration.csv`. It says where the plates lie and which model they are. This matters for an F1-3D S, which measures no twist about the vertical.
 
 Nothing is overwritten: a name that exists already gets `-2`, `-3`, and so on. Take names keep their script (Chinese names stay as they are). Characters that a file system refuses become `_`, and Windows device names such as `CON` get a leading `_`.
 
@@ -131,7 +133,7 @@ Mz     0     0     0     0     0    72
 
 **Candidate B** is the plain diagonal (200, 200, 800, 72, 72, 72) with the plate origin 30 mm below the top surface, if XINGYING offers an origin field; its sign convention is still to be confirmed with NOKOV.
 
-The signs are the FDT's wire signs (the signs the FDT sends), which is the frame of the type-2 plates in the SDK's C3D files. So Fy and Mx have the opposite sign to Movetrics Studio's CSV ([chapter 19](19-vocabulary-and-units.md)).
+The signs are the FDT's wire signs (the signs the FDT sends), in the axes of the type-2 plates in the SDK's C3D files. They are the push on the plate; a C3D file holds the opposite, the force of the floor on the person. Look at a C3D file that XINGYING has written: if Fz is positive under load there, turn the sign of all six rows of the matrix. Fy and Mx have the opposite sign to Movetrics Studio's CSV ([chapter 19](19-vocabulary-and-units.md)).
 
 **Still to confirm with NOKOV:**
 

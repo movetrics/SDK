@@ -44,7 +44,7 @@ from typing import Any, Final
 
 from .sync import Alignment, _line
 from .vocabulary import CHANNELS, MOMENT_REFERENCE_DEPTH_M, Event, Gap
-from .writers import Recording, _int_parameter
+from .writers import Recording, _int_parameter, right_handed_layout
 
 MERGE_FORMAT: Final = "movetrics-merge/1"
 REPORT_FORMAT: Final = "movetrics-merge-report/1"
@@ -276,8 +276,12 @@ def _read_sdk_csv(path: Path) -> FdtTake:
     events = [_event(e) for e in companion.get("events", [])]
     gaps = [Gap(**g) for g in companion.get("gaps", [])]
     take = FdtTake(Recording(rate, t, data, events, gaps, metadata), "sdk-csv", _sha256(path))
+    if "layout_mm" in companion:
+        take.recording.layout = right_handed_layout({int(p): corners for p, corners in companion["layout_mm"].items()})
+    take.recording.no_twist = frozenset(int(plate) for plate in companion.get("no_twist_measured", []))
     if not companion:
-        take.notes.append(f"no {companion_path.name}: events (sync edges) and the trigger time are not known")
+        take.notes.append(f"no {companion_path.name}: events (sync edges) and the trigger time are not known, nor where the "
+                          "plates lie and whether they measure a twist (an F1-3D S does not)")
     nokov = metadata.get("nokov") or _nokov_sidecar(path)
     if nokov:
         take.trigger_start_s, take.trigger_stop_s = nokov.get("start_fdt_s"), nokov.get("stop_fdt_s")
@@ -315,9 +319,12 @@ def _read_c3d_fdt(path: Path) -> FdtTake:
         if match:
             channels.setdefault(int(match.group(3)), {})[f"{match.group(1).lower()}{match.group(2)}"] = data[k]
     d = MOMENT_REFERENCE_DEPTH_M
+    turn = -1.0 if _strings(parameters["MOVETRICS"].get("ACTS_ON")) == ["person"] else 1.0
     plates = {}
     for plate, ch in sorted(channels.items()):
-        # Inverse of writers.write_c3d: wire signs (Fy, Mx negated) and N*mm moments about the surface.
+        # Inverse of writers.write_c3d: N*mm moments about the surface, the floor on the person. Files from before
+        # 24 Dec 2026 have no ACTS_ON and hold the opposite, the push on the plate in the FDT's own signs.
+        ch = {name: turn * values for name, values in ch.items()}
         fx, fy, fz = ch["fx"], -ch["fy"], ch["fz"]
         plates[plate] = {"fx": fx.tolist(), "fy": fy.tolist(), "fz": fz.tolist(),
                          "mx": (-ch["mx"] / 1000.0 + d * fy).tolist(), "my": (ch["my"] / 1000.0 - d * fx).tolist(),
@@ -325,11 +332,17 @@ def _read_c3d_fdt(path: Path) -> FdtTake:
     t = (first_t + np.arange(data.shape[1]) / rate).tolist()
     events = []
     event = parameters.get("EVENT", {})
-    if "TIMES" in event:
-        times = np.asarray(event["TIMES"]["value"], dtype=float).reshape(2, -1)
-        for name, minutes, seconds in zip(_strings(event.get("LABELS")), times[0], times[1]):
+    group = 1
+    while (key := "TIMES" if group == 1 else f"TIMES{group}") in event:  # TIMES, TIMES2, ...: 255 events each
+        times = np.asarray(event[key]["value"], dtype=float).reshape(2, -1)
+        for name, minutes, seconds in zip(_strings(event.get(key.replace("TIMES", "LABELS"))), times[0], times[1]):
             events.append(Event(t=first_t + 60.0 * minutes + seconds, type=0, name=name))
-    take = FdtTake(Recording(rate, t, plates, events, [], {"source": "sdk_c3d"}), "sdk-c3d", _sha256(path))
+        group += 1
+    silent = parameters["MOVETRICS"].get("NO_TWIST", {}).get("value", [])
+    no_twist = frozenset(int(plate) for plate in np.asarray(silent).ravel())
+    corners = np.asarray(parameters["FORCE_PLATFORM"]["CORNERS"]["value"], dtype=float).reshape(3, 4, -1)
+    layout = right_handed_layout({plate: corners[:, :, k].T.tolist() for k, plate in enumerate(plates)})
+    take = FdtTake(Recording(rate, t, plates, events, [], {"source": "sdk_c3d"}, layout, no_twist), "sdk-c3d", _sha256(path))
     nokov = _nokov_sidecar(path)
     if nokov:
         take.trigger_start_s, take.trigger_stop_s = nokov.get("start_fdt_s"), nokov.get("stop_fdt_s")
@@ -355,11 +368,16 @@ def read_fdt_recording(source: str | Path | Recording | FdtTake) -> FdtTake:
     if first == "t":
         return _read_sdk_csv(path)
     if first == "Timestamp":
-        from .files import read_studio_csv
+        from .files import attach_studio_configuration, read_studio_csv
 
-        rec = Recording.from_studio(read_studio_csv(path, details=False))
+        studio = read_studio_csv(path, details=False)  # the details hold personal data, and nothing here needs them
+        attach_studio_configuration(studio)
+        rec = Recording.from_studio(studio)
         take = FdtTake(rec, "studio-csv", _sha256(path))
         take.notes.append("Studio's CSV starts its time at 0: only taps or an offset by hand can align it")
+        if not studio.configuration:
+            take.notes.append(f"no -configuration.csv beside {path.name}: whether its plates measure a twist is not known "
+                              "(an F1-3D S does not)")
         return take
     raise MergeError(f"{path.name}: not an FDT recording this SDK reads (SDK .csv/.c3d or Studio export)")
 
@@ -1554,6 +1572,12 @@ def _merge(report: MergeReport, camera_in: Any, fdt_in: Any, out: Path | None, s
         first, last = np.flatnonzero(covered)[[0, -1]] // per_frame
         report.warnings.append(f"the FDT recording covers camera frames {int(first)} to {int(last)} of 0 to "
                                f"{camera.frames - 1}: the FDT plates read 0 N outside")
+    for k, placement in enumerate(placements):
+        if placement.fdt_plate in rec.no_twist:  # mz is no measurement there: write the one that means no twist at the CoP
+            fx, fy, fz, mx, my, _ = vocab[k]
+            under = np.where(fz >= 20.0, fz, np.inf)
+            vocab[k][5] = -((-my - MOMENT_REFERENCE_DEPTH_M * fx) * fy + (-mx + MOMENT_REFERENCE_DEPTH_M * fy) * fx) / under
+            report.notes.append(f"plate {placement.fdt_plate} measures no twist about the vertical: its Mz is written as no twist")
     local = np.array([_local_channels(vocab[k], camera.mm_per_unit) for k in range(len(placements))])
 
     # Expected values for the read-back check, from the vocabulary directly.

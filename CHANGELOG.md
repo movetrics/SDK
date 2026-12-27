@@ -2,6 +2,37 @@
 
 All notable changes to the Movetrics SDK (software development kit), newest first. The FDT (Force Data Terminal) is the box the force plates connect to; a host is the computer or phone that talks to it. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## Unreleased 0.5.0 (2026-12-27): results from the Cloud say where they come from
+
+Version 0.5.0 holds this entry and the two below. **If you wrote C3D or OpenSim files, or used `comb_mz`, with an earlier version, read those two: such files need to be written again, or corrected with one line.**
+
+- **`origin` on every result** of the Cloud API: `movetrics_engine` for a value computed from the recording, `movetrics_capture` for one measured at the plates by a guided test in Movetrics Capture. A Capture result has a `metric_id` that starts with `capture.` and an `engine_version` of `null`. A recording can hold both, so filter on `origin` before you average ([chapter 18](docs/18-export-formats.md), section 6). The API contract, the Excel page and `CloudClient.results()` describe it.
+- `examples/python/cloud_results.py` says "measured in Capture" for such a result.
+- Tested: against a stand-in server that sends both kinds (simulated).
+
+## Unreleased 0.5.0 (2026-12-24): C3D and OpenSim files hold the force of the floor on the person
+
+- **Corrected: the horizontal forces in `write_c3d`, `write_mot`** (Python) and `movetrics.writeMot` (MATLAB). The files held the push on the plate where body models expect the force of the floor on the person, in a room mirrored front to back. Vertical force and centre of pressure on the plate were right. Write C3D and `.mot` files again from their recordings. New C3D files carry `MOVETRICS:ACTS_ON`; `merge-c3d` reads both kinds and was not affected.
+- **Corrected: missing samples.** A sample missing on one plate only was written as 0 N. It now counts as a gap: refused, split, or closed on request (`gaps="fill"`, up to 20 ms, counted in the file).
+- **Corrected: long recordings.** A C3D file counts at most 65,535 frames. Longer recordings now get several samples per frame, so readers see all of them.
+- **Corrected: where the plates lie.** `Recording.from_studio` takes place, size and orientation of every plate from the exam's configuration, also for plates apart, turned or of different models. `write_csv` adds the `comb_` columns for any plates with a layout, with the true distance.
+- **F1-3D S**: C3D and `.mot` files say no twist, and `comb_mz` stays empty, because this plate does not measure it (`Recording.no_twist`).
+- **Corrected: `analog.to_vocabulary`** gives centre of pressure x of an F1-3D with the right sign.
+- **Changed: `Recording.layout`.** The room is right-handed: X right, Y front, Z up. Corners made for the earlier room are refused with an explanation.
+- **Reading files back**: a CSV with its `.csv.json`, a C3D of this SDK and a Studio CSV with its `-configuration.csv` now give `merge-c3d` the plates' layout and `no_twist`, so an F1-3D S gets no twist in the merged file.
+- **`nokov-record --format c3d`** also writes the CSV when a take has moments in which a plate has no sample, so nothing a plate measured is lost. `--configuration` takes a Studio `-configuration.csv` of the set-up (`Recording.set_configuration`).
+- **C3D files** hold any number of events (`LABELS2`, `TIMES2`, ...), and `MOVETRICS:TRIMMED` counts the rows of a ragged end that were left out.
+- **New:** `combine()` takes the plates' centres (`centres_m`, TypeScript `centresM`).
+- Tested: a simulated foot on plates in three orientations comes back from ezc3d with its force, centre of pressure and twist (simulated); the centre of pressure agrees with Studio's CSV within 0.5 mm on a real exam (measured). A run through OpenSim itself is not yet measured.
+
+## Unreleased 0.5.0 (2026-12-23): the moment about the vertical of two plates, and the torque in OpenSim files
+
+- **Corrected: `comb_mz` and `combine()`** (Python, TypeScript). The part that comes from pushing forward or back had the wrong sign. A left foot that pushes 100 N forward and a right foot that pushes 100 N back turn the floor clockwise seen from above, +35 N·m; the SDK gave -35. All other columns were right. To correct a CSV written before, add 0.35·(p1_fy − p2_fy) to its `comb_mz`. Studio's own `comb_MomentZ` counts this part the earlier way; the same line turns it into the SDK's `comb_mz` ([chapter 19](docs/19-vocabulary-and-units.md), section 3).
+- **Corrected: the torque in `write_mot`** (Python) and `movetrics.writeMot` (MATLAB), for the same reason: a push along y beside the middle of a plate appeared as a torque. Write the `.mot` file again from its recording.
+- **Vocabulary 1.1.0-draft**: the JSON file next to a CSV and the `MOVETRICS:VOCABULARY` entry of a C3D name it, so you can tell files with the corrected column from earlier ones (`1.0.0-draft`).
+- **New in chapter 19**: the twist of one foot on its plate, and why r × F does not hold in the signs of the vocabulary. An F1-3D S does not measure `mz`; its value is 0.02 m · `fx`.
+- Tested: six new cases in `vectors/vocabulary.json` start from the feet on the plates and give what one large plate under both would send; Python and TypeScript pass them. The sign follows from the firmware and from recordings on real F1-3D plates (measured). One push of known place and direction on a plate is not yet measured.
+
 ## Unreleased 0.4.2 (2026-12-20): Studio exports with plates on any FDT port
 
 - **Studio exports name plates by FDT port.** Studio's current exports write each plate's columns under the port it is on, so an F1-3D S pair on ports 3 and 4 arrives as `p3_` and `p4_` with its own `comb_` columns. `read_studio_csv` (Python) and `movetrics.readStudioCsv` (MATLAB) now read any port; before, such a file was refused as having unexpected columns. `Recording.from_studio` keeps the port numbers, and `merge-c3d` recognises a Studio C3D with plates on any port.

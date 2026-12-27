@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from movetrics_fdt.stream import EventFrame, StreamDecoder, StreamFrame
-from movetrics_fdt.vocabulary import Event, Gap, Sample, SampleConverter
+from movetrics_fdt.vocabulary import Event, Gap, Sample, SampleConverter, combine
 
 VECTORS = Path(__file__).resolve().parents[2] / "vectors" / "vocabulary.json"
 
@@ -47,6 +47,23 @@ class VocabularyVectorTests(unittest.TestCase):
                             self.assertAlmostEqual(have, want, delta=1e-9, msg=key)
                         else:
                             self.assertEqual(have, want, key)
+
+    def test_two_plates_give_what_one_large_plate_under_both_feet_would(self):
+        # The expected numbers come from the feet, not from the formula of combine(): the sign of the lever of fy was
+        # wrong until 23 Dec 2026 and equalled Studio's own column, so comparing with Studio could not show it.
+        cases = json.loads(VECTORS.read_text())["combine"]["cases"]
+        self.assertGreaterEqual(len(cases), 6)
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                frames = [f for hex_frame in case["frames"] for f in StreamDecoder().push(bytes.fromhex(hex_frame))]
+                samples = {s.plate: s for s in SampleConverter(1000).convert(frames) if isinstance(s, Sample)}
+                got = combine(samples)
+                self.assertEqual(got.keys(), case["expected"].keys())
+                for key, want in case["expected"].items():
+                    if want is None:
+                        self.assertTrue(math.isnan(got[key]), key)
+                    else:
+                        self.assertAlmostEqual(got[key], want, delta=1e-9, msg=key)
 
 
 if __name__ == "__main__":
