@@ -29,6 +29,9 @@ class AnalogTests(unittest.TestCase):
         self.assertEqual(to_vocabulary("A13", 1.0), (2, "mx", -72.0))
         self.assertEqual(to_vocabulary("A9", 1.0), (2, "fz", 800.0))
         self.assertEqual(to_vocabulary("A8", 1.0), (1, "cop_y", 0.03))
+        # The FDT's CoP x of an F1-3D is +My/Fz; the vocabulary's is -my/fz, as the F1-3D S sends it.
+        self.assertEqual(to_vocabulary("A7", 1.0), (1, "cop_x", -0.015))
+        self.assertEqual(to_vocabulary("A15", 1.0, cop_x_mirrored=False), (2, "cop_x", 0.015))
         self.assertTrue(clipped("A1", 9.95))
         self.assertFalse(clipped("A1", 5.0))
 

@@ -36,16 +36,19 @@ import socket
 import time
 import unicodedata
 from collections import Counter, deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 from .analog import OUTPUTS
 from .sync import ClockMap
 from .vocabulary import MOMENT_REFERENCE_DEPTH_M, Event, Gap, Sample
+
+if TYPE_CHECKING:
+    from .writers import Recording
 
 TRIGGER_PORT = 7061  # XINGYING broadcasts CaptureStart / CaptureStop here (Remote Trigger)
 CONTROL_PORT = 7060  # XINGYING listens here for CaptureStart / CaptureStop (Remote Control)
@@ -382,10 +385,15 @@ class TakeCutter:
         return take
 
 
-def write_take(take: Take, out_dir: str | Path, rate_hz: float, fmt: str = "csv") -> list[Path]:
+def write_take(take: Take, out_dir: str | Path, rate_hz: float, fmt: str = "csv",
+               configuration: Mapping[str, Mapping[str, object]] | None = None) -> list[Path]:
     """Write a take as <name>.csv (+ .csv.json) or <name>.c3d, and <name>.nokov.json with the triggers. A name that
-    exists already gets -2, -3, ...: nothing is overwritten. A take without samples gets only the .nokov.json."""
-    from .writers import Recording, write_c3d, write_csv
+    exists already gets -2, -3, ...: nothing is overwritten. A take without samples gets only the .nokov.json.
+
+    A C3D holds only the moments in which every plate has a sample. When a take has others, or cannot be written as C3D at
+    all, the .csv with everything comes as well and the notes say so. configuration (files.read_studio_configuration) says
+    where the plates lie and which model they are; without it they are taken as the F1-3D pair on ports 1 and 2."""
+    from .writers import write_c3d, write_csv
 
     if fmt not in ("csv", "c3d"):
         raise ValueError("fmt is 'csv' or 'c3d'")
@@ -395,17 +403,38 @@ def write_take(take: Take, out_dir: str | Path, rate_hz: float, fmt: str = "csv"
     summary = take.summary()
     paths: list[Path] = []
     if take.samples():
-        recording = Recording.from_samples(take.items, rate_hz, metadata={
-            "source": "live FDT stream, cut by XINGYING Remote Trigger", "nokov": summary})
-        if fmt == "csv":
+        recording = _recording(take, rate_hz, summary, configuration)
+        if fmt == "c3d":
+            try:
+                paths.extend(write_c3d(recording, out / f"{stem}.c3d", gaps="split"))
+                tidy = recording.tidied()
+                ends, holes = len(recording.t) - len(tidy.t), len(tidy.t) - sum(b - a for a, b in tidy.uniform_parts())
+                if holes:
+                    summary["notes"].append(f"{ends + holes} of {len(recording.t)} rows lack a plate and are not in the C3D; "
+                                            f"{stem}.csv has all of them")
+                elif ends:
+                    summary["notes"].append(f"{ends} row(s) at the ends lack a plate and are not in the C3D")
+            except ValueError as error:  # the recorder has the only copy: whatever C3D cannot hold must not cost the take
+                holes = 1
+                summary["notes"].append(f"not written as C3D ({error}); {stem}.csv has the take")
+        if fmt == "csv" or holes:
             paths.append(write_csv(recording, out / f"{stem}.csv"))
-        else:
-            paths.extend(write_c3d(recording, out / f"{stem}.c3d", gaps="split"))
     else:
         summary["notes"].append("no FDT samples in the take")
     sidecar = out / f"{stem}.nokov.json"
     sidecar.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     return [*paths, sidecar]
+
+
+def _recording(take: Take, rate_hz: float, summary: dict[str, Any],
+               configuration: Mapping[str, Mapping[str, object]] | None) -> Recording:
+    from .writers import Recording
+
+    recording = Recording.from_samples(take.items, rate_hz, metadata={
+        "source": "live FDT stream, cut by XINGYING Remote Trigger", "nokov": summary})
+    if configuration:
+        recording.set_configuration(configuration)
+    return recording
 
 
 def _free_stem(out: Path, stem: str) -> str:
@@ -500,6 +529,7 @@ def send_capture_message(message: bytes, host: str, port: int = CONTROL_PORT) ->
 
 async def record_takes(items: Any, rate_hz: float, out_dir: str | Path, listener: TriggerListener, *,
                        fmt: str = "csv", preroll_s: float = 2.0, max_take_s: float = 600.0,
+                       configuration: Mapping[str, Mapping[str, object]] | None = None,
                        on_item: Callable[[Sample | Event | Gap], None] | None = None,
                        on_trigger: Callable[[CaptureMessage], None] | None = None,
                        log: Callable[[str], None] = print) -> list[list[Path]]:
@@ -510,10 +540,11 @@ async def record_takes(items: Any, rate_hz: float, out_dir: str | Path, listener
 
     def finished(takes: Iterable[Take]) -> None:
         for take in takes:
-            paths = write_take(take, out_dir, rate_hz, fmt)
+            paths = write_take(take, out_dir, rate_hz, fmt, configuration)
             written.append(paths)
             counts = ", ".join(f"plate {p}: {n}" for p, n in take.summary()["samples_per_plate"].items()) or "no samples"
-            log(f"take {take.name!r} ({counts}) -> {paths[0].name}" + (f"; {'; '.join(take.notes)}" if take.notes else ""))
+            notes = json.loads(paths[-1].read_text(encoding="utf-8"))["notes"]  # with what the writing itself had to say
+            log(f"take {take.name!r} ({counts}) -> {paths[0].name}" + (f"; {'; '.join(notes)}" if notes else ""))
 
     async def triggers() -> None:
         async for message, arrival, address in listener:
@@ -554,8 +585,9 @@ def analog_worksheet(firmware: str | None = None, plates: Iterable[int] = (1, 2)
     """What to enter in XINGYING for the FDT's analog outputs read through an NI DAQ, as data.
 
     'derived' holds what follows from our analog contract (contracts/analog-outputs.v1.json) and the C3D type-2
-    convention our C3D writer uses (forces and moments in the FDT's wire signs, moments about the top surface centre,
-    origin 0; read back correctly by Visual3D and OpenSim, measured); 'unknown' lists what XINGYING's manual does not
+    geometry our C3D writer uses (plate axes x right, y back, z down, moments about the top surface centre, origin 0).
+    The outputs carry the push on the plate, positive Fz under load; a C3D file holds the opposite, the force of the
+    floor on the person, and whether XINGYING turns the numbers round itself is not known; 'unknown' lists what XINGYING's manual does not
     settle; 'check' is the known-load procedure that settles it on site. Not run in XINGYING."""
     plates = tuple(plates)
     if not set(plates) <= {1, 2}:
@@ -574,7 +606,8 @@ def analog_worksheet(firmware: str | None = None, plates: Iterable[int] = (1, 2)
                   for k, name in enumerate(_XINGYING_ORDER)]
         gain = [by_signal[name].units_per_volt for name in _XINGYING_ORDER]
         # Rows Fx Fy Fz Mx My Mz, columns XINGYING channels 1-6 (wired as above). Moments moved from the FDT's reference
-        # d below the top to the top surface centre, as write_c3d does: Mx - d*Fy, My + d*Fx (wire signs).
+        # d below the top to the top surface centre, as write_c3d does: Mx - d*Fy, My + d*Fx (wire signs; write_c3d
+        # then turns all six round).
         surface = [[0.0] * 6 for _ in range(6)]
         for k in range(6):
             surface[k][k] = gain[k]
@@ -597,8 +630,9 @@ def analog_worksheet(firmware: str | None = None, plates: Iterable[int] = (1, 2)
                            "surface, as in our C3D files (preferred: no origin sign to get right)",
             "candidate_b": f"matrix_diagonal with the plate origin {d * 1000:.0f} mm below the top surface centre, if "
                            "XINGYING has an origin field (its sign convention is not documented)",
-            "signs": "the FDT's wire signs, the frame of the C3D type-2 plates our C3D writer produces "
-                     "(Fy and Mx opposite to Movetrics Studio's CSV)",
+            "signs": "the FDT's wire signs, the push on the plate in the axes of the C3D type-2 plates our C3D writer "
+                     "produces (Fy and Mx opposite to Movetrics Studio's CSV); the C3D file itself holds the same "
+                     "numbers times -1, the floor on the person",
             "firmware": "moment outputs are valid from firmware 1.2.8.21; on an F1-3D S plate Mz is derived (0.02 m x Fx)",
             "ni_range_v": 10,
         },
@@ -608,6 +642,8 @@ def analog_worksheet(firmware: str | None = None, plates: Iterable[int] = (1, 2)
             "whether XINGYING's matrix takes N*m per V or N*mm per V for moments (its AMTI recipe applies one formula "
             "to all six channels, which suggests N*m); the off-centre load below tells",
             "the axis convention of the selected type, and how XINGYING orients the plate in the lab",
+            "whether the C3D file XINGYING writes holds the push on the plate or the force on the person: Fz is negative "
+            "under load in a correct file; if it is positive, turn the sign of all six rows of the matrix",
             "whether XINGYING has an origin (offset) field for analog plates (needed only for candidate_b)",
             "which way the FDT plate's +x and +y point relative to its cable connector (not yet stated by the maker)",
         ],

@@ -326,6 +326,46 @@ class WriteTakeTests(unittest.TestCase):
             paths = write_take(self.take(), out, 1000, fmt="c3d")
             self.assertEqual([p.suffix for p in paths], [".c3d", ".json"])
 
+    @unittest.skipIf(ezc3d is None, "ezc3d not installed (pip install ezc3d)")
+    def test_c3d_never_costs_what_one_plate_measured(self):
+        def cut(second_from, second_to):
+            cutter = TakeCutter()
+            stream(cutter, 0.001, 4.0, plates=(1, 2) if second_from == 0 else (1,))
+            cutter.trigger(start("jump"), 4.002)
+            for a, b, plates in ((4.0, second_from, (1,)), (max(4.0, second_from), second_to, (1, 2)), (max(4.0, second_to), 6.0, (1,))):
+                stream(cutter, a, b, plates=plates)
+            cutter.trigger(stop("jump"), 6.002)
+            return stream(cutter, 6.0, 6.1, plates=(1,))[0]
+
+        for second_from, second_to, files in ((0, 5.0, ["jump.c3d", "jump.csv", "jump.nokov.json"]),  # the cable came out
+                                              (5.0, 5.0, ["jump.c3d", "jump.nokov.json"])):  # plate 1 alone: nothing is lost
+            with tempfile.TemporaryDirectory() as out:
+                paths = write_take(cut(second_from, second_to), out, 1000, fmt="c3d")
+                self.assertEqual([p.name for p in paths], files)
+                notes = json.loads(paths[-1].read_text(encoding="utf-8"))["notes"]
+                self.assertEqual(any("lack a plate" in n and "jump.csv" in n for n in notes), len(files) == 3, notes)
+                if len(files) == 3:
+                    self.assertGreater(len(paths[1].read_text().splitlines()), 1900)
+
+    @unittest.skipIf(ezc3d is None, "ezc3d not installed (pip install ezc3d)")
+    def test_a_take_that_makes_no_c3d_is_kept_as_csv(self):
+        cutter = TakeCutter()
+        cutter.trigger(start("odd"), 0.0)
+        for k in range(1000):  # the plates never share a moment
+            cutter.add(sample(k / 1000, 1 + k % 2), k / 1000 + 0.002)
+        with tempfile.TemporaryDirectory() as out:
+            paths = write_take(cutter.close()[0], out, 1000, fmt="c3d")
+            self.assertEqual([p.name for p in paths], ["odd.csv", "odd.nokov.json"])
+            self.assertTrue(any("not written as C3D" in n for n in json.loads(paths[1].read_text(encoding="utf-8"))["notes"]))
+
+    def test_a_configuration_says_where_the_plates_lie_and_that_they_measure_no_twist(self):
+        s = {"orientation": "E", "model": "single", "thickness_mm": 55.0, "y_cm": 0.0}
+        with tempfile.TemporaryDirectory() as out:
+            paths = write_take(self.take(), out, 1000, configuration={"p1": {**s, "x_cm": 0.0}, "p2": {**s, "x_cm": 31.0}})
+            companion = json.loads(Path(str(paths[0]) + ".json").read_text(encoding="utf-8"))
+        self.assertEqual(companion["no_twist_measured"], [1, 2])
+        self.assertEqual(companion["layout_mm"]["2"][0][0] - companion["layout_mm"]["1"][0][0], 310.0)
+
 
 class UdpTests(unittest.TestCase):
     def test_listener_receives_what_the_sender_sends(self):
@@ -423,7 +463,8 @@ class AnalogWorksheetTests(unittest.TestCase):
 
     @unittest.skipIf(ezc3d is None, "ezc3d not installed (pip install ezc3d)")
     def test_computed_consistency_with_our_c3d_writer(self):
-        """The matrix gives the channel values our C3D writer writes for the same sample (moments in N*mm there)."""
+        """The matrix gives the push on the plate; our C3D writer writes the same numbers turned round, the floor on the
+        person (moments in N*mm there)."""
         from movetrics_fdt.writers import Recording, write_c3d
 
         values = (10.0, -20.0, 750.0, 15.0, -30.0, 2.0)
@@ -438,7 +479,7 @@ class AnalogWorksheetTests(unittest.TestCase):
         analogs = data["data"]["analogs"][0]
         for k, name in enumerate(("Fx1", "Fy1", "Fz1", "Mx1", "My1", "Mz1")):
             written = float(analogs[labels.index(name)][0])
-            want = expected[k] * (1000 if k >= 3 else 1)
+            want = -expected[k] * (1000 if k >= 3 else 1)
             self.assertAlmostEqual(written, want, delta=1e-3 * max(1.0, abs(want)), msg=name)
 
     def test_cli_prints_the_worksheet(self):

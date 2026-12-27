@@ -75,9 +75,9 @@ The full script is `examples/lsl_stream.m`.
 
 ## Files: CoP and OpenSim
 
-`movetrics.writeMot(path, t, plates)` writes an OpenSim external-loads file (the forces OpenSim applies to a body model) from per-plate samples in the plate frame. It places the plates as Movetrics Studio does: plates 1 and 2 at (0.175, 0.300) m and (0.525, 0.300) m.
+`movetrics.writeMot(path, t, plates)` writes an OpenSim external-loads file (the forces OpenSim applies to a body model) from per-plate samples in the plate frame. The force is that of the floor on the person. It places plates 1 and 2 side by side, with their middles at (0.175, 0.300) m and (0.525, 0.300) m. A plate with the field `noTwist = true` (F1-3D S) gets no torque.
 
-`writeMot` refuses a recording with a gap, because OpenSim needs evenly spaced samples (a uniform clock). It does not resample.
+`writeMot` refuses a recording with a gap, or with a missing value on one plate, because OpenSim needs evenly spaced samples (a uniform clock) and a missing sample is not 0 N. It does not resample.
 
 ## Tested
 

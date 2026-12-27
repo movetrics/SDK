@@ -1,6 +1,6 @@
 {
  "schema": "movetrics-fdt-vocabulary-vectors/1",
- "contract": "movetrics.vocabulary/1 1.0.0-draft",
+ "contract": "movetrics.vocabulary/1 1.1.0-draft",
  "generator": "tools/gen_vocabulary_vectors.py",
  "rules": "Feed each case's frames, in order, to a new converter with rate_hz (null: learn the period). Its output must equal expected, in order: integers exactly, floats within 1e-9, null CoP as NaN.",
  "cases": [
@@ -574,5 +574,226 @@
     }
    ]
   }
- ]
+ ],
+ "combine": {
+  "rules": "Only for clients that add two plates up. Convert the frames of a case and combine its two samples. Every number must be within 1e-9 of expected, null CoP as NaN. feet says who stood there: place from the middle of the plate, push and twist of the foot on the plate; expected is what one large plate under both feet would send, in the signs of the vocabulary.",
+  "cases": [
+   {
+    "id": "feet_push_against_each_other",
+    "says": "Left foot forward, right foot back, 100 N each: together they turn the floor clockwise seen from above, 35 N*m, though neither plate feels a turning of its own.",
+    "feet": {
+     "1": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": -100,
+      "push_down_n": 400,
+      "twist_clockwise_nm": 0
+     },
+     "2": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 100,
+      "push_down_n": 400,
+      "twist_clockwise_nm": 0
+     }
+    },
+    "frames": [
+     "beef01016400000000009cff9001fdff0000000073090404",
+     "beef02016400000000006400900103000000000072bf0404"
+    ],
+    "expected": {
+     "fx": 0.0,
+     "fy": 0.0,
+     "fz": 800.0,
+     "mx": 0.0,
+     "my": 0.0,
+     "mz": 35.0,
+     "cop_x": 0.0,
+     "cop_y": 0.0
+    }
+   },
+   {
+    "id": "right_foot_pushes_off",
+    "says": "Only the right foot pushes back, as at the end of a step: about the middle between the plates that turns clockwise too.",
+    "feet": {
+     "1": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 0,
+      "push_down_n": 0,
+      "twist_clockwise_nm": 0
+     },
+     "2": {
+      "right_m": 0,
+      "back_m": 0.1,
+      "push_right_n": 0,
+      "push_back_n": 200,
+      "push_down_n": 700,
+      "twist_clockwise_nm": 0
+     }
+    },
+    "frames": [
+     "beef01016400000000000000000000000000000096ef0404",
+     "beef0201640000000000c800bc024c00000000007b980404"
+    ],
+    "expected": {
+     "fx": 0.0,
+     "fy": -200.0,
+     "fz": 700.0,
+     "mx": -76.0,
+     "my": -122.5,
+     "mz": 35.0,
+     "cop_x": 0.175,
+     "cop_y": 0.1
+    }
+   },
+   {
+    "id": "both_feet_push_back_alike",
+    "says": "The same push back with both feet turns nothing.",
+    "feet": {
+     "1": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 100,
+      "push_down_n": 300,
+      "twist_clockwise_nm": 0
+     },
+     "2": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 100,
+      "push_down_n": 300,
+      "twist_clockwise_nm": 0
+     }
+    },
+    "frames": [
+     "beef010164000000000064002c01030000000000ea150404",
+     "beef020164000000000064002c0103000000000098150404"
+    ],
+    "expected": {
+     "fx": 0.0,
+     "fy": -200.0,
+     "fz": 600.0,
+     "mx": -6.0,
+     "my": 0.0,
+     "mz": 0.0,
+     "cop_x": 0.0,
+     "cop_y": 0.0
+    }
+   },
+   {
+    "id": "twists_add",
+    "says": "A twist belongs to no place: 6 and -2 N*m give 4, wherever the plates stand.",
+    "feet": {
+     "1": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 0,
+      "push_down_n": 300,
+      "twist_clockwise_nm": 6
+     },
+     "2": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 0,
+      "push_down_n": 500,
+      "twist_clockwise_nm": -2
+     }
+    },
+    "frames": [
+     "beef010164000000000000002c010000000006008e970404",
+     "beef02016400000000000000f40100000000feff5b3b0404"
+    ],
+    "expected": {
+     "fx": 0.0,
+     "fy": 0.0,
+     "fz": 800.0,
+     "mx": 0.0,
+     "my": -35.0,
+     "mz": 4.0,
+     "cop_x": 0.04375,
+     "cop_y": 0.0
+    }
+   },
+   {
+    "id": "everything_at_once",
+    "says": "Feet beside the middle of their plates, pushes in all directions and a twist each.",
+    "feet": {
+     "1": {
+      "right_m": -0.05,
+      "back_m": 0.1,
+      "push_right_n": 100,
+      "push_back_n": -200,
+      "push_down_n": 600,
+      "twist_clockwise_nm": 3
+     },
+     "2": {
+      "right_m": 0.05,
+      "back_m": -0.2,
+      "push_right_n": -100,
+      "push_back_n": 300,
+      "push_down_n": 400,
+      "twist_clockwise_nm": -4
+     }
+    },
+    "frames": [
+     "beef010164000000640038ff580236001b000300947d0404",
+     "beef0201640000009cff2c019001b9ffeffff7ff46720404"
+    ],
+    "expected": {
+     "fx": 0.0,
+     "fy": -100.0,
+     "fz": 1000.0,
+     "mx": 17.0,
+     "my": 45.0,
+     "mz": 81.5,
+     "cop_x": -0.045,
+     "cop_y": -0.02
+    }
+   },
+   {
+    "id": "light_foot_still_counts",
+    "says": "Under 50 N a plate alone has no CoP; both together carry 60 N and have one.",
+    "feet": {
+     "1": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 0,
+      "push_down_n": 20,
+      "twist_clockwise_nm": 0
+     },
+     "2": {
+      "right_m": 0,
+      "back_m": 0,
+      "push_right_n": 0,
+      "push_back_n": 0,
+      "push_down_n": 40,
+      "twist_clockwise_nm": 0
+     }
+    },
+    "frames": [
+     "beef0101640000000000000014000000000000004fdd0404",
+     "beef020164000000000000002800000000000000568a0404"
+    ],
+    "expected": {
+     "fx": 0.0,
+     "fy": 0.0,
+     "fz": 60.0,
+     "mx": 0.0,
+     "my": -3.5,
+     "mz": 0.0,
+     "cop_x": 0.058333333333333334,
+     "cop_y": 0.0
+    }
+   }
+  ]
+ }
 }

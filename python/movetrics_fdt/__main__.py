@@ -76,7 +76,10 @@ def _parser() -> argparse.ArgumentParser:
     record.add_argument("--rate", type=int, default=2000, help="frames per second per plate (default 2000)")
     record.add_argument("--out", default="nokov-takes", help="folder for the takes (default ./nokov-takes)")
     record.add_argument("--trigger-port", type=int, default=7061, help="XINGYING's Remote Trigger port (default 7061)")
-    record.add_argument("--format", choices=("csv", "c3d"), default="csv")
+    record.add_argument("--format", choices=("csv", "c3d"), default="csv",
+                        help="c3d holds only the moments in which every plate has a sample; the csv comes as well when there are others")
+    record.add_argument("--configuration", metavar="CSV", help="a Movetrics Studio -configuration.csv of the same set-up: where the "
+                        "plates lie and which model they are (without it: two F1-3D side by side on ports 1 and 2)")
     record.add_argument("--preroll", type=float, default=2.0,
                         help="seconds of stream kept in memory, so a trigger that arrives late still finds its start (default 2)")
     record.add_argument("--max-take", type=float, default=600.0, help="close a take after this many seconds without a stop")
@@ -283,10 +286,20 @@ async def _nokov_listen(args: argparse.Namespace) -> None:
                   + (f" [{'; '.join(message.warnings)}]" if message.warnings else ""), flush=True)
 
 
+def _configuration(path: str) -> dict[str, dict[str, object]]:
+    from .files import read_studio_configuration
+
+    found = read_studio_configuration(path)
+    if not found:
+        raise OSError(f"{path} has no plates in it (a Studio -configuration.csv with a [Platforms] section is expected)")
+    return found
+
+
 async def _nokov_record(args: argparse.Namespace) -> None:
     from .client import FdtClient
     from .nokov import TriggerListener, record_takes
 
+    configuration = _configuration(args.configuration) if args.configuration else None
     if args.serial:
         from .serial_transport import SerialTransport
 
@@ -309,7 +322,8 @@ async def _nokov_record(args: argparse.Namespace) -> None:
             print(f"READY FDT {version.stm32FW} streaming at {args.rate} frames/s per plate; waiting for XINGYING on "
                   f"UDP {listener.port}; takes go to {args.out}", flush=True)
             try:
-                await record_takes(fdt.samples(), args.rate, args.out, listener, fmt=args.format, preroll_s=args.preroll,
+                await record_takes(fdt.samples(), args.rate, args.out, listener, fmt=args.format, configuration=configuration,
+                                   preroll_s=args.preroll,
                                    max_take_s=args.max_take, on_item=bridge.push if bridge else None,
                                    on_trigger=(lambda m: bridge.mark(f"NOKOV Capture{m.kind.title()} {m.name}"))
                                    if bridge else None, log=lambda text: print(text, flush=True))

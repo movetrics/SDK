@@ -37,6 +37,7 @@ To check that it works, compare one row of **Results** with the same result in M
 These follow the API definition in `contracts/movetrics-public-api-v1.json`.
 
 - The API returns long tables in pages. `results` and `recordings` use `limit` (max 100) and `next_cursor`. The queries read JSON, because `next_cursor` is only in JSON. A CSV request would give one page only.
+- The `origin` column says where a result comes from: `movetrics_engine` (computed from the recording) or `movetrics_capture` (measured at the plates by a guided test in Movetrics Capture; `engine_version` is then empty). Filter on it before you average.
 - `recordings` and `athletes` have no CSV option in the contract. `results` and a recording's `samples` do.
 - Samples are paged by `start` and `next_start`, at most 100,000 samples a page.
 - The API allows 600 requests a minute. Above that it returns 429 with `Retry-After`.

@@ -2,15 +2,15 @@
 
 This page shows which of the SDK's clients are checked against which shared test files (vectors: input bytes and the values expected from them), and whether they pass. A client is one SDK library, for one programming language.
 
-Written by `tools/conformance.py` on 2026-12-21. A client conforms to a file when its tests read the file and pass.
+Written by `tools/conformance.py` on 2026-12-27. A client conforms to a file when its tests read the file and pass.
 
 ## Test suites
 
 | Client | Test suite | Result |
 |---|---|---|
-| Python | ran here | passed (Ran 375 tests in 28.438s OK (skipped=4)) |
-| TypeScript | ran here | passed (215 pass, 0 fail) |
-| MATLAB (Octave) | ran here | passed (73 checks) |
+| Python | ran here | passed (Ran 398 tests in 25.495s OK (skipped=5)) |
+| TypeScript | ran here | passed (223 pass, 0 fail) |
+| MATLAB (Octave) | ran here | passed (75 checks) |
 | C++ | ran here | passed (100% tests passed, 0 tests failed out of 4) |
 
 ## Test files

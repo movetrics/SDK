@@ -175,7 +175,7 @@ describe('combine', () => {
     assert.equal(wrench.fz, 520);
     assert.equal(wrench.mx, -6);
     assert.equal(wrench.my, 55);
-    assert.equal(wrench.mz, 13.25);
+    assert.equal(wrench.mz, -4.25); // 3 - 0.175 * 20 + 1.5 - 0.175 * 30
     near(wrench.cop_x, -0.10605769230769231, 'comb cop_x');
     near(wrench.cop_y, 0.012115384615384615, 'comb cop_y');
   });

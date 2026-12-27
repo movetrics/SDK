@@ -57,7 +57,7 @@ This needs an access token from Movetrics Cloud (**Account → Access tokens →
 
 ```matlab
 cloud = movetrics.Cloud(getenv('MOVETRICS_TOKEN'));
-results = cloud.results('metric_id', 'jump_height_flight_time');
+results = cloud.results('metric_id', 'jump.height.flight_time');
 ```
 
 ## 5. Write an OpenSim file

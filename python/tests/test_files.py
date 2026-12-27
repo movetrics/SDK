@@ -128,9 +128,23 @@ class StudioPortsAndConfigurationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             recording = Recording.from_studio(read_studio_csv(_write_exam(Path(tmp), (3, 4), S_PAIR_CONFIGURATION)))
         self.assertEqual(sorted(recording.plates), [3, 4])
-        # F1-3D S at E: 0.28 m along x, 0.40 m along y; centres 0.31 m apart.
-        self.assertEqual(recording.layout[3], ((280.0, 400.0, 0.0), (0.0, 400.0, 0.0), (0.0, 0.0, 0.0), (280.0, 0.0, 0.0)))
-        self.assertEqual(recording.layout[4][0], (590.0, 400.0, 0.0))
+        # F1-3D S at E: 0.28 m along the room's x, 0.40 m along its y; centres 0.31 m apart. Its own x points to the back
+        # and its own y to the left, so corner 1 (own +x +y) is the left rear one.
+        self.assertEqual(recording.layout[3], ((0.0, 0.0, 0.0), (0.0, 400.0, 0.0), (280.0, 400.0, 0.0), (280.0, 0.0, 0.0)))
+        self.assertEqual(recording.layout[4][0], (310.0, 0.0, 0.0))
+        self.assertEqual(recording.no_twist, {3, 4})
+
+    def test_the_reader_of_the_merge_knows_the_plates_too_and_leaves_the_details_alone(self) -> None:
+        from movetrics_fdt.mocap import read_fdt_recording
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write_exam(Path(tmp), (3, 4), S_PAIR_CONFIGURATION)
+            whole, path_2 = Recording.from_studio(read_studio_csv(path)), Path(tmp) / "other"
+            take = read_fdt_recording(path)
+            path_2.mkdir()
+            bare = read_fdt_recording(_write_exam(path_2, (3, 4), None))
+        self.assertEqual((take.recording.no_twist, take.recording.layout), ({3, 4}, whole.layout))
+        self.assertTrue(any("twist" in note for note in bare.notes))
 
     def test_f1_3d_pair_configuration_gives_the_measured_studio_corners(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -138,10 +152,28 @@ class StudioPortsAndConfigurationTests(unittest.TestCase):
         self.assertEqual(studio.plate_centres_m(), {"p1": (-0.175, 0.0), "p2": (0.175, 0.0)})
         self.assertEqual(studio_layout_mm(studio), STUDIO_CORNERS_MM)
 
-    def test_no_guessing_for_mixed_or_missing_plates(self) -> None:
-        mixed = S_PAIR_CONFIGURATION.replace("4,59,0,E,single", "4,59,0,N,single")
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(read_studio_csv(_write_exam(Path(tmp), (3, 4), mixed)).plate_centres_m(), {})
+    def test_plates_apart_mixed_and_a_combi_stand_where_the_configuration_says(self) -> None:
+        head = F1_PAIR_CONFIGURATION[: F1_PAIR_CONFIGURATION.index("1,0,0")]
+        cases = {
+            "1,0,0,N,double,30,1\r\n2,100,20,N,double,30,1\r\n": {"p1": (-0.5, -0.1), "p2": (0.5, 0.1)},
+            # A large plate at N reaches to the right and back of its marked corner, an S plate at E to the left and back.
+            "1,0,0,N,double,30,1\r\n2,63,0,E,single,30,1\r\n": {"p1": (-0.1575, 0.05), "p2": (0.1575, -0.05)},
+            "1,0,0,N,combi,30,1\r\n": {"p1": (0.0, -0.14), "p2": (0.0, 0.14)},
+        }
+        for rows, expected in cases.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                studio = read_studio_csv(_write_exam(Path(tmp), (1, 2), head + rows))
+            self.assertEqual(studio.plate_centres_m(), expected)
+            self.assertEqual(set(studio_layout_mm(studio)), {1, 2})
+
+    def test_no_guessing_for_unknown_or_missing_plates(self) -> None:
+        for text in (S_PAIR_CONFIGURATION.replace("4,59,0,E,single", "4,59,0,E,triple"),
+                     S_PAIR_CONFIGURATION.replace("4,59,0,E,single", "6,59,0,E,single"),
+                     S_PAIR_CONFIGURATION.replace("4,59,0,E,single", "4,59,0,NE,single")):
+            with tempfile.TemporaryDirectory() as tmp:
+                exam = read_studio_csv(_write_exam(Path(tmp), (3, 4), text))
+                self.assertEqual(exam.plate_centres_m(), {})
+                self.assertEqual(Recording.from_studio(exam).layout, {})
         with tempfile.TemporaryDirectory() as tmp:
             bare = read_studio_csv(_write_exam(Path(tmp), (3, 4), None))
             self.assertEqual(bare.plate_centres_m(), {})

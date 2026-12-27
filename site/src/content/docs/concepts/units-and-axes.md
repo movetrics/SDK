@@ -23,7 +23,7 @@ Here `fx fy fz` are forces along the three axes, `mx my mz` are moments (turning
 
 ## Axes
 
-A *plate frame* is the coordinate system fixed to one plate. Its origin is the centre of the plate's top surface, x runs along the 35 cm side, y along the 60 cm side, and z is vertical. Which way +x and +y point relative to the cable connector is not yet documented; one horizontal push on the plate shows it.
+A *plate frame* is the coordinate system fixed to one plate. Its origin is the centre of the plate's top surface, x runs along the 35 cm side, y along the 60 cm side, and z is vertical. For a plate at orientation N, x points to the right and y to the back of a person who faces the front. `fx` is the push to the right and `fy` the push to the front.
 
 The plate frame matches a Movetrics Studio export, so a live sample and the same sample in a Studio CSV carry the same numbers. On the wire (in the raw bytes from the FDT) `fy` and `mx` have the opposite sign; the clients flip them for you and keep the wire values in `raw`.
 
@@ -39,6 +39,10 @@ The number 0.030 is the 30 mm depth of the reference point, in metres. This form
 ## Two plates together
 
 The `comb_` (combined) columns are the two plates treated as one, with plate 1's centre at x = -0.175 m and plate 2's at +0.175 m. Forces add, moments move to the middle, and the combined centre of pressure comes from the combined values, so it stays right when one foot is light. Against Studio's own combined columns: 0.29 mm rms (measured).
+
+`comb_mz`, the turning about the vertical, is the one column that differs from Studio's (`comb_MomentZ`), which counts the lever of `fy` the other way round. It was corrected in version 1.1.0-draft of the vocabulary on 23 December 2026; [the vocabulary reference, section 3](../../reference/19-vocabulary-and-units/) has the formulas and one line that corrects an older file.
+
+The textbook rule for moments, r × F, does not hold in these signs, because `fy` and `mx` are flipped and `mz` is not. The twist of one foot on its plate is `mz + cop_x · fy + cop_y · fx`, clockwise seen from above. Only the F1-3D measures it, not the F1-3D S.
 
 ## Four plates on one FDT
 

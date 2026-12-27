@@ -51,7 +51,7 @@ In the byte-level files (the first five in the table), every case has one of two
 - **anchor**: a value from outside the SDK. Bytes captured from a real FDT, or a published check value (the CRC-16/CCITT-FALSE of ASCII `123456789` is `0x29B1`). An anchor is never typed by hand.
 - **derived**: computed by a generator from the frame layouts and rules in the firmware source, never by a client. Cases with chosen inputs (a sample with readings 1234, -5678, ...) check that encoding and decoding the layout and the CRC give back the same values. The inputs are recorded in the case.
 
-`vocabulary.json` is different. Its expected values are computed by the [vocabulary vector generator](../tools/gen_vocabulary_vectors.py) from the formulas in the [names and units definition](../contracts/vocabulary.v1.json), not from any client.
+`vocabulary.json` is different. Its expected values are computed by the [vocabulary vector generator](../tools/gen_vocabulary_vectors.py) from the formulas in the [names and units definition](../contracts/vocabulary.v1.json), not from any client. Its six `combine` cases are for clients that add two plates up. They start from the feet on the plates (place, push, twist), and what is expected is what one large plate under both feet would send.
 
 ## Case format
 

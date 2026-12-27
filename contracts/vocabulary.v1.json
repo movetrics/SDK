@@ -1,7 +1,7 @@
 {
   "schema": "movetrics.vocabulary/1",
-  "version": "1.0.0-draft",
-  "status": "1.0.0-draft: published 28 Oct 2026, shared by the SDK, the Cloud and the Android app; becomes 1.0.0 when all three agree",
+  "version": "1.1.0-draft",
+  "status": "1.1.0-draft: 23 Dec 2026, comb_mz corrected (frames.pair.moments), all else as in 1.0.0-draft of 28 Oct 2026; shared by the SDK, the Cloud and the Android app; becomes 1.1.0 when all three agree",
   "doc": "docs/19-vocabulary-and-units.md",
   "time": {
     "t": {
@@ -67,7 +67,8 @@
       "quantity": "moment",
       "component": "z",
       "frame": "plate",
-      "reference": "moment_reference"
+      "reference": "moment_reference",
+      "note": "positive clockwise seen from above. Measured on the F1-3D only; for an F1-3D S the FDT sends 0.02 m * fx"
     },
     {
       "name": "cop_x",
@@ -149,12 +150,20 @@
           0.0
         ]
       },
+      "moments": {
+        "definition": "What one large plate under both feet would send. cx is the x of the plate's centre in this frame.",
+        "mx": "sum of mx",
+        "my": "sum of (my - cx*fz)",
+        "mz": "sum of (mz - cx*fy)",
+        "other_layouts": "centre at (cx, cy), y to the back: sum of (mx - cy*fz), (my - cx*fz), (mz - cx*fy - cy*fx); plates that lie turned are turned back first",
+        "status": "code: M + r x F in the FDT's own signs, where the z part is Mz + cx*Fy; fy is turned here and mz is not. Up to version 1.0.0-draft comb_mz was the sum of (mz + cx*fy), like Studio's comb_MomentZ. To correct such a file: comb_mz + 0.35*(p1_fy - p2_fy)"
+      },
       "use": "combined (comb_) columns; Studio's comb_COP frame",
       "status": "inferred: fitted on the 14 Oct 2026 Studio export, residual 0.37 mm"
     },
     "lab": {
-      "origin": "set by a layout file (docs/19 section 5); default = Movetrics Studio's C3D: outer corner of plate 1",
-      "axes": "right-handed, z up; the layout gives each plate's rotation and offset",
+      "origin": "set by a layout file (docs/19 section 5); default = an F1-3D pair side by side, origin at the left rear corner of plate 1",
+      "axes": "right-handed: X right, Y front, Z up; the layout gives each plate's rotation and offset",
       "use": "C3D and OpenSim exports; next to cameras and other devices"
     }
   },

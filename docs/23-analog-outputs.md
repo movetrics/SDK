@@ -29,7 +29,9 @@ Fz is positive for a load pressing on the plate. The other channels have the sam
 
 Movetrics Studio, and therefore the shared vocabulary ([chapter 19](19-vocabulary-and-units.md)), shows Fy and Mx with the opposite sign. So **A3, A5, A11 and A13 are the reverse of `fy` and `mx`**. `movetrics_fdt.analog.to_vocabulary()` flips them.
 
-Before you rely on the CoP outputs, check their sign and origin once with a known off-centre load. Alternatively, compute the CoP from the forces and moments, which also gives a finer result (section 23.3).
+**CoP x of an F1-3D (A7, A15) comes out with the wrong sign**: the output is positive when the load stands left of the middle, where `cop_x` is negative (code: firmware up to 1.2.8.32). `to_vocabulary()` turns it back. For an F1-3D S, whose output is right, pass `cop_x_mirrored=False`. CoP y needs no change.
+
+Before you rely on the CoP outputs, check them once with a known off-centre load. Alternatively, compute the CoP from the forces and moments, which also gives a finer result (section 23.3).
 
 ## 23.3 What the voltages can and cannot give you
 
