@@ -11,7 +11,9 @@
 
 import { AsyncQueue, type Transport } from './transport.ts';
 
-export const BLE_DEVICE_NAME = 'Movetrics-BLE'; // BridgeConfig.h:22
+// Bridge 1.4.1.3 and later advertises this and four digits of its own ("Movetrics-BLE 82F5"): filter with
+// { namePrefix: BLE_DEVICE_NAME } or by BLE_SERVICE_UUID, never with { name: BLE_DEVICE_NAME }.
+export const BLE_DEVICE_NAME = 'Movetrics-BLE'; // BridgeConfig.h
 export const BLE_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'; // BridgeConfig.h:25
 export const BLE_RX_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // BridgeConfig.h:26, phone to bridge
 export const BLE_TX_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // BridgeConfig.h:27, bridge to phone

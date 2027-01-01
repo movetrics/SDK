@@ -2,6 +2,11 @@
 
 All notable changes to the Movetrics SDK (software development kit), newest first. The FDT (Force Data Terminal) is the box the force plates connect to; a host is the computer or phone that talks to it. Each entry says how it was checked: **measured** (a real FDT or a real recording), **simulated** (the SDK's simulator), or not yet run.
 
+## Unreleased (2027-01-01): an FDT's Bluetooth name may end with four digits
+
+- **From bridge 1.4.1.3** an FDT advertises `Movetrics-BLE` and the last four digits of its Bluetooth address, for example `Movetrics-BLE 82F5`, so two FDTs can be told apart. `discover_bridges()` and `BleTransport("Movetrics-BLE")` (Python) find both forms; `BleTransport("Movetrics-BLE 82F5")` picks one FDT. In a browser, filter by the service or with `namePrefix`.
+- Tested: against a stand-in for the Bluetooth library (simulated).
+
 ## Unreleased 0.5.0 (2026-12-27): results from the Cloud say where they come from
 
 Version 0.5.0 holds this entry and the two below. **If you wrote C3D or OpenSim files, or used `comb_mz`, with an earlier version, read those two: such files need to be written again, or corrected with one line.**

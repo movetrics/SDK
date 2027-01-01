@@ -35,7 +35,9 @@ SERVICE_UUID: Final = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"  # BridgeConfig.h:2
 RX_UUID: Final = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"  # BridgeConfig.h:26; commands to the controller
 TX_UUID: Final = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"  # BridgeConfig.h:27; controller output (notify)
 STATUS_UUID: Final = "52e528e4-f391-4f88-a43a-3d911f82e040"  # BridgeConfig.h:29; status line (read)
-DEVICE_NAME: Final = "Movetrics-BLE"  # BridgeConfig.h:22
+DEVICE_NAME: Final = "Movetrics-BLE"  # BridgeConfig.h; what every bridge's name begins with
+# Bridge 1.4.1.3 and later adds four digits, the end of its Bluetooth address: "Movetrics-BLE 82F5".
+_NAME_WITH_DIGITS = re.compile(re.escape(DEVICE_NAME) + r" [0-9A-F]{4}")
 
 DEFAULT_CONNECT_TIMEOUT_S: Final = 20.0  # a choice of this SDK; not a firmware value
 SCAN_TIMEOUT_S: Final = 10.0  # the default scan time of bleak's find_device_by_name
@@ -151,10 +153,17 @@ def _bridge_busy(error: BaseException) -> bool:
     return "Insufficient Resource" in text or "(17," in text or getattr(error, "att_error", None) == 0x11
 
 
+def _answers_to(name: str, device: Any, adv: Any) -> bool:
+    """True when the device advertises `name`. DEVICE_NAME alone also stands for every bridge with digits after it."""
+    names = [n for n in (device.name, getattr(adv, "local_name", None)) if n]
+    return name in names or (name == DEVICE_NAME and any(_NAME_WITH_DIGITS.fullmatch(n) for n in names))
+
+
 async def discover_bridges(name: str = DEVICE_NAME, timeout: float = SCAN_TIMEOUT_S) -> list[tuple[str, int | None]]:
     """Scan for bridges advertising `name` and return (address, rssi) for each, strongest first.
 
-    Every FDT bridge advertises the same name, so use this to see how many are in range and connect by address.
+    The default finds every FDT bridge, with and without digits after the name. Use it to see how many are in range and
+    connect by address.
     On macOS the address is the UUID the system gives the device, not its Bluetooth address.
     """
     bleak = _import_bleak()
@@ -165,7 +174,7 @@ async def discover_bridges(name: str = DEVICE_NAME, timeout: float = SCAN_TIMEOU
     bridges = [
         (device.address, getattr(adv, "rssi", None))
         for device, adv in found.values()
-        if name in (device.name, getattr(adv, "local_name", None))
+        if _answers_to(name, device, adv)
     ]
     return sorted(bridges, key=lambda item: -(item[1] if item[1] is not None else -999))
 
@@ -174,8 +183,9 @@ class BleTransport(Transport):
     """A BLE link to the bridge, found by its advertised name (Movetrics-BLE) or by its address.
 
     name_or_address is treated as an address when it has the form of a MAC address (AA:BB:CC:DD:EE:FF) or of a
-    UUID (the form macOS uses for devices), and as a name otherwise. Every bridge advertises the same name, so a
-    name is refused when more than one bridge answers to it; the error lists their addresses, and
+    UUID (the form macOS uses for devices), and as a name otherwise. "Movetrics-BLE" stands for any FDT;
+    "Movetrics-BLE 82F5" for the one whose Bluetooth address ends so (bridge 1.4.1.3 and later). A name is
+    refused when more than one bridge answers to it; the error lists their addresses, and
     discover_bridges() does the same scan. FdtClient opens and closes the link.
     After open(), bridge_status holds the parsed status line.
 
@@ -310,7 +320,7 @@ class BleTransport(Transport):
                 raise TransportError(f"BLE scan for {self._target!r} failed: {error}") from error
             named = [
                 device for device, adv in found.values()
-                if self._target in (device.name, getattr(adv, "local_name", None))
+                if _answers_to(self._target, device, adv)
             ]
             if len(named) > 1:
                 addresses = ", ".join(sorted(device.address for device in named))

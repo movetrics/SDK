@@ -84,7 +84,7 @@ Keep the plates empty when you start the stream: at the first START after the FD
 | You want to | Use |
 |---|---|
 | Stream live | `FdtClient` with `SerialTransport(port)` (USB), `BleTransport(address)` (Bluetooth) or `TcpTransport(host, port)` (simulator); `samples()` yields `Sample` (measured values), `Event` (sync and clipping events) and `Gap` (missing samples) |
-| Find the FDTs in Bluetooth range | `await discover_bridges()` returns (address, signal strength) for each FDT, strongest first. Every FDT advertises the name `Movetrics-BLE`, so `BleTransport("Movetrics-BLE")` connects only when exactly one FDT is in range |
+| Find the FDTs in Bluetooth range | `await discover_bridges()` returns (address, signal strength) for each FDT, strongest first. An FDT advertises the name `Movetrics-BLE`, from bridge 1.4.1.3 with the last four digits of its Bluetooth address (`Movetrics-BLE 82F5`). `BleTransport("Movetrics-BLE")` connects only when exactly one FDT is in range |
 | Read Movetrics Studio exports | `read_studio_csv(path)` (plates on any FDT port; also reads the export's `-details.csv` and `-configuration.csv`), `read_studio_c3d(path)`, `read_studio_details(path)`, `read_studio_configuration(path)` |
 | Write files for other tools | `Recording.from_samples(items, rate_hz)` or `Recording.from_studio(...)`, then `write_csv`, `write_c3d`, `write_mot` (in `movetrics_fdt.writers`) |
 | Record next to EMG, EEG or cameras | `movetrics_fdt.lsl.LslBridge(rate_hz, plates)`. Call `bridge.push(item)` for each item of `samples()`. Pass `device="B"` for a second FDT on the same network |

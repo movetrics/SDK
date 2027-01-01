@@ -60,7 +60,7 @@ In Node there is no built-in USB or Bluetooth transport: pass `FdtClient` any ob
 
 ### Bluetooth
 
-`WebBluetoothTransport.open({ notify, write })` takes two Bluetooth characteristics (data channels) of the FDT's bridge: the TX characteristic as `notify` (data from the FDT) and the RX characteristic as `write` (commands to the FDT). The UUIDs are exported as `BLE_SERVICE_UUID`, `BLE_RX_UUID`, `BLE_TX_UUID` and `BLE_STATUS_UUID`, and the advertised name as `BLE_DEVICE_NAME`. The bridge accepts one client at a time. The page in `../examples/web` shows both USB and Bluetooth.
+`WebBluetoothTransport.open({ notify, write })` takes two Bluetooth characteristics (data channels) of the FDT's bridge: the TX characteristic as `notify` (data from the FDT) and the RX characteristic as `write` (commands to the FDT). The UUIDs are exported as `BLE_SERVICE_UUID`, `BLE_RX_UUID`, `BLE_TX_UUID` and `BLE_STATUS_UUID`, and the beginning of the advertised name as `BLE_DEVICE_NAME` (filter with `namePrefix`). The bridge accepts one client at a time. The page in `../examples/web` shows both USB and Bluetooth.
 
 ### Rate, sync modes and SI values
 
