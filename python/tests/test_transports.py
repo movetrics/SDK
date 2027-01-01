@@ -669,6 +669,28 @@ class BleTransportTests(unittest.IsolatedAsyncioTestCase):
             [("AA:BB:CC:DD:EE:01", -50), ("AA:BB:CC:DD:EE:02", -51)],
         )
 
+    async def test_a_bridge_with_digits_after_its_name_is_found_by_either_name(self) -> None:
+        FakeBleakScanner.found = {"Movetrics-BLE 82F5": FakeDevice("Movetrics-BLE 82F5", "AA:BB:CC:DD:82:F5")}
+        FakeBleakScanner.also_found = [FakeDevice("Movetrics-BLE of another kind", "AA:BB:CC:DD:EE:03")]
+        self.assertEqual(await discover_bridges(), [("AA:BB:CC:DD:82:F5", -50)])
+        for name in ("Movetrics-BLE", "Movetrics-BLE 82F5"):
+            link = BleTransport(name)
+            await link.open()
+            await link.close()
+        with self.assertRaises(TransportError):
+            await BleTransport("Movetrics-BLE 82F6").open()
+
+    async def test_digits_tell_two_bridges_apart(self) -> None:
+        FakeBleakScanner.found = {"Movetrics-BLE 82F5": FakeDevice("Movetrics-BLE 82F5", "AA:BB:CC:DD:82:F5")}
+        FakeBleakScanner.also_found = [FakeDevice("Movetrics-BLE D53D", "AA:BB:CC:DD:D5:3D")]
+        with self.assertRaises(TransportError) as raised:
+            await BleTransport("Movetrics-BLE").open()
+        self.assertIn("AA:BB:CC:DD:82:F5, AA:BB:CC:DD:D5:3D", str(raised.exception))
+        link = BleTransport("Movetrics-BLE D53D")
+        await link.open()
+        await link.close()
+        self.assertEqual(len(FakeBleakClient.instances), 1)
+
     async def test_a_busy_bridge_write_of_stop_is_retried_until_it_goes_through(self) -> None:
         transport = BleTransport("AA:BB:CC:DD:EE:01")
         await transport.open()

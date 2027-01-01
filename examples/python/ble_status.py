@@ -42,7 +42,7 @@ async def show_status(target: str, connect_timeout: float, pair: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Print the status of a Movetrics BLE bridge and controller.")
-    parser.add_argument("target", help="advertised name (Movetrics-BLE) or the device address")
+    parser.add_argument("target", help="advertised name (Movetrics-BLE, or with its four digits, "Movetrics-BLE 82F5") or the device address")
     parser.add_argument(
         "--connect-timeout", type=float, default=20.0, help="seconds to wait for the connection (default: 20)"
     )

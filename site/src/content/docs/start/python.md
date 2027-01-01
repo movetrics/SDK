@@ -74,7 +74,7 @@ Install the `ble` extra:
 pip install "movetrics-fdt[ble] @ git+https://github.com/movetrics/sdk#subdirectory=python"
 ```
 
-Then connect by address. Every FDT advertises the name `Movetrics-BLE`; `await discover_bridges()` lists the ones in range.
+Then connect by address. An FDT advertises the name `Movetrics-BLE`, from bridge 1.4.1.3 with four digits of its own after it; `await discover_bridges()` lists the ones in range.
 
 ```python
 from movetrics_fdt import BleTransport

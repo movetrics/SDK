@@ -122,7 +122,7 @@ A BLE device offers its functions as a service that holds characteristics, each 
 | RX, commands to the FDT | `6e400002-b5a3-f393-e0a9-e50e24dcca9e` | write with response | code |
 | TX, the FDT's output to the phone | `6e400003-b5a3-f393-e0a9-e50e24dcca9e` | notify | code |
 | Status, read-only text | `52e528e4-f391-4f88-a43a-3d911f82e040` | read, up to 244 bytes | code |
-| Device name | `Movetrics-BLE` | | code |
+| Device name | `Movetrics-BLE`; from bridge 1.4.1.3 with the last four digits of its Bluetooth address, `Movetrics-BLE 82F5` | look for the service, or for a name that begins with `Movetrics-BLE` | code |
 
 Bridge 1.4 and later also require pairing, and their status text is longer (section 2.12).
 
